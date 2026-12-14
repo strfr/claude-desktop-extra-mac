@@ -145,6 +145,23 @@ const sender = { sender: { getURL: () => "https://claude.ai/x", isDestroyed: () 
   const css = mainView.cssText.join("\n");
   ok(/\[data-cds=Dialog\]\.bg-surface-2\{background-color:var\(--cds-surface-2\)!important\}/.test(css),
      "the claude.ai CSS carries the solid-dialog rule");
+  ok(css.includes("html .dframe-root :where([data-chat-input-container],[data-cds=ChatComposer],") &&
+     css.includes("[data-testid=transcript-bottom-fade]") &&
+     css.includes("[data-cds-dock-card]") &&
+     css.includes("[data-cds-dock-item]") &&
+     css.includes("[data-composer-block-stack]") &&
+     css.includes("html .dframe-root [data-cds-dock-masked] .in-data-cds-dock-masked\\:bg-page,html .dframe-root [data-chat-input-container] [data-composer-card-holder]{background:transparent!important}") &&
+     css.includes("html .dframe-root :where([data-transcript-fade-strip],[data-scroll-fade],[data-docked-column-edge]){background-image:none!important;background-color:transparent!important}") &&
+     css.includes("html .dframe-root :where([data-code-composer-column],[data-docked-column-backing],[data-docked-column-edge]){--epitaxy-transcript-surface:transparent!important"),
+     "the claude.ai CSS clears the composer dock's backings inside the frame");
+  // The Frosted message input rules (custom themes, opt-in) paint the ChatComposer
+  // shell at (0,3,0); the clear rule must stay below that, so it is a :where().
+  ok(!/html \.dframe-root \[data-cds=ChatComposer\]\{/.test(css), "the ChatComposer shell's clear rule stays below the opt-in frost rules");
+  ok(css.includes("[data-cds-part=page-header-ground]:not([data-cds=Dialog] *){display:none!important}") &&
+     css.includes("html .dframe-root :where(.tiles-slot:not(.tiles-overlay-shell),.tiles-slot:not(.tiles-overlay-shell) [data-cds=Panel]:not(.tiles-overlay-shell,.tiles-overlay-shell *,[data-cds=AssistantMessage] *)") &&
+     css.includes("[class~=\"dock:bg-surface-1\"]") &&
+     css.includes("[data-epitaxy-transcript-region] [data-autoscroll-container]"),
+     "the claude.ai CSS clears the dock card backings, header ground and docked side panes, and fades the Code scrollport");
   let chromium = null;
   for (const c of ["chromium", "chromium-browser", "google-chrome-stable", "google-chrome"]) {
     try { chromium = execFileSync("/bin/sh", ["-c", "command -v " + c], { encoding: "utf8" }).trim() || null; } catch {}
@@ -155,23 +172,55 @@ const sender = { sender: { getURL: () => "https://claude.ai/x", isDestroyed: () 
   } else {
     const d = mkdtempSync(join(tmpdir(), "cdb-wt-css-"));
     const f = join(d, "t.html");
-    writeFileSync(f, `<!doctype html><meta charset="utf-8"><style>
-:root{--cds-surface-0:#111;--cds-surface-1:#1a1a19;--cds-surface-2:#262624;--cds-surface-3:#333;--cds-page-bg:#111;--bg-200:0 0% 10%}
+    writeFileSync(f, `<!doctype html><html data-own-scroll-layers data-cds-fizzy-lake="color"><meta charset="utf-8"><style>
+:root{--cds-surface-0:#111;--cds-surface-1:#1a1a19;--cds-surface-2:#262624;--cds-surface-3:#333;--cds-surface-popover:#303030;--cds-page-bg:#111;--bg-200:0 0% 10%}
+.dframe-root[data-variant=web] .dframe-sidebar{--df-web-sidebar-bg:var(--cds-fizzy-lake-color-sidebar,#1f1f1f)}
+.dframe-root[data-variant=web][data-collapsed] .dframe-sidebar-body{--df-web-sidebar-bg:var(--cds-surface-popover);background-color:var(--df-web-sidebar-bg)}
+@media screen and (resolution <= 1.99x){
+  [data-own-scroll-layers]:not([data-sim-native-hole]) .own-scroll-layer:not([data-engine-backdrop-on] *, [data-engine-glass] *),
+  [data-own-scroll-layers]:not([data-sim-native-hole]) .own-scroll-layer-host .own-scroll-layer-in-host:not([data-engine-backdrop-on] *, [data-engine-glass] *){background:var(--cds-scroll-fade-strip-color,var(--cds-surface-1)) local;will-change:scroll-position}
+  [data-own-scroll-layers]:not([data-sidebar-vibrancy]) .dframe-root[data-variant=web]:not([data-engine-glass]) .dframe-sidebar .dframe-nav-scroll{background:var(--df-web-sidebar-bg) local;will-change:scroll-position}
+}
+html:not([data-sim-native-hole]) .dframe-root:not([data-engine-backdrop-on]) [data-tiles-viewport] .tiles-shell .epitaxy-own-scroll-layer{background:var(--tile-shell-ground) local;will-change:scroll-position}
 [data-tiles-line] .tiles-shell{background:var(--tile-shell-ground,transparent)}
 [data-cds=Toolbar]>[data-cds-part=toolbar-ground],[data-cds=Page] [data-cds-part=page-header-ground]{--_toolbar-ground-fill:100%;background-color:color-mix(in srgb,var(--cds-page-bg) var(--_toolbar-ground-fill),transparent)}
 .shadow-panel-md,.shadow-panel-lg,.shadow-popover,.shadow-panel-sm,.shadow-card-ring{box-shadow:0 0 0 1px #000}
+[class~="before:bg-[var(--epitaxy-transcript-surface,var(--cds-surface-1))]"]{position:relative}[class~="before:bg-[var(--epitaxy-transcript-surface,var(--cds-surface-1))]"]::before{content:"";position:absolute;inset:0;background-color:#1a1b23}
+.bg-page{background-color:var(--cds-page-bg)}
+[data-cds-dock-masked] .in-data-cds-dock-masked\\:bg-page{background-color:var(--cds-page-bg)}
+[data-cds-dock-masked] .in-data-cds-dock-masked\\:bg-ground{background-color:var(--cds-page-bg)}
+.hub-scroll-layer{background:#0e1722 local;will-change:scroll-position}
+.dframe-root[data-wco][data-variant=web][data-strip-lined]>main.dframe-content>.dframe-content-inner::before{content:"";position:absolute;inset:44px 0 auto 232px;height:1px;background:#0e1722}
+[data-chat-input-container]::before{content:"";background:var(--cds-page-bg);box-shadow:0 -8px 16px #111}
+.page-fade-b{background-image:linear-gradient(to top,var(--cds-page-bg),transparent)}
+.before\\:page-fade-b-soft::before,[data-cds-dock-masked] .in-data-cds-dock-masked\\:before\\:page-fade-b-soft::before{content:"";background-image:linear-gradient(to top,var(--cds-page-bg),transparent)}
+[data-cds-dock-masked] .in-data-cds-dock-masked\\:bg-linear-to-b{background-image:linear-gradient(to bottom,var(--cds-page-bg),var(--cds-page-bg))}
+.scroll-fade-strip-bottom{background:linear-gradient(to top,var(--cds-scroll-fade-strip-color,var(--cds-surface-1)),rgb(from var(--cds-scroll-fade-strip-color,var(--cds-surface-1)) r g b / .85) 13%,transparent)}
+.stacks\\:bg-page{background-color:var(--cds-page-bg)}
+.bg-\\[var\\(--epitaxy-transcript-surface\\,var\\(--cds-surface-1\\)\\)\\]{background-color:var(--epitaxy-transcript-surface,var(--cds-surface-1))}
+.dock\\:bg-surface-1{background-color:var(--cds-surface-1)}
+[data-transcript-cards]::before{content:"";background:var(--cds-surface-1)}
+[data-cds-part=page-header-ground]{background-color:color-mix(in srgb,var(--cds-page-bg) 85%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.dframe-root:where([data-test-frost]) [data-chat-input-container] [data-cds=ChatComposer]{background:color-mix(in srgb,#222 30%,transparent)!important;backdrop-filter:blur(20px) saturate(1.2)!important}
+.dframe-root:where([data-test-frost-field]) [data-chat-input-container] [data-cds=ChatComposer]{background:transparent!important;backdrop-filter:none!important}
+.dframe-root:where([data-test-frost-field]) [data-chat-input-container] .rounded-composer:has([data-cds=ChatComposerEditor]){background:color-mix(in srgb,#222 35%,transparent)!important;backdrop-filter:blur(20px) saturate(1.2)!important}
 </style><style>${css}</style>
 <div id="dlg" data-cds="Dialog" class="bg-surface-2 rounded-card"></div>
 <div id="card" class="bg-surface-2 rounded-card"></div>
-<div id="ground" class="bg-surface-1" data-sim-native-ground><div id="frame" class="dframe-root">
-<aside id="side" class="dframe-sidebar"></aside>
+<div id="ground" class="bg-surface-1" data-sim-native-ground><div id="frame" class="dframe-root" data-variant="web">
+<aside id="side" class="dframe-sidebar"><div id="navscroll" class="dframe-nav-scroll"></div></aside>
 <main class="dframe-content"><div id="page" class="bg-surface-1"></div>
+<div id="ownscroll" class="own-scroll-layer"></div>
+<div class="own-scroll-layer-host"><div id="owninhost" class="own-scroll-layer-in-host"></div></div>
+<div id="menu" role="menu" class="own-scroll-layer"></div>
+<div id="menufade" role="menu" data-scroll-fade="bottom" class="scroll-fade-strip-bottom"></div>
+<div id="elevscroll" class="bg-surface-2 rounded-card shadow-panel-lg own-scroll-layer"></div>
 <div id="panel" class="rounded-card bg-surface-2" data-surface="panel" style="background:#1a1a19">
 <div id="term" class="group/terminal" style="background-color:rgb(26,26,25)"><div id="xterm" class="xterm-scrollable-element" style="background-color:rgb(26,26,25)"></div></div>
 <div id="code" data-cds="CodeView" style="background-color:#1a1a19"></div>
 <div id="cm" class="cm-editor" style="background-color:#1a1a19"><div id="gut" class="cm-gutters" style="background-color:#1a1a19"></div></div></div>
 <div id="fdlg" data-cds="Dialog" class="bg-surface-2 rounded-card"></div>
-<div data-tiles-line style="--tile-shell-ground:#111"><div id="tiles" class="tiles-shell"><div id="corner" style="background:var(--tile-shell-ground)"></div></div></div>
+<div data-tiles-line data-tiles-viewport style="--tile-shell-ground:#111"><div id="tiles" class="tiles-shell"><div id="corner" style="background:var(--tile-shell-ground)"></div><div id="episcroll" class="epitaxy-own-scroll-layer"></div></div></div>
 <div data-cds="Toolbar"><div id="tground" data-cds-part="toolbar-ground"></div></div>
 <div data-cds="Page"><div id="hground" data-cds-part="page-header-ground"></div></div>
 <div id="elev" class="bg-surface-1 rounded-card border shadow-panel-md"></div>
@@ -182,16 +231,24 @@ const sender = { sender: { getURL: () => "https://claude.ai/x", isDestroyed: () 
 <div id="pane" class="cds-pane-ground bg-surface-2"></div>
 <div id="fpane" class="cds-pane-ground bg-surface-2 shadow-panel-md"></div>
 <iframe id="ifr" srcdoc="<body>no background</body>"></iframe><iframe id="ifw" class="bg-white"></iframe></main></div></div>
+<div class="dframe-root" id="cframe" data-variant="web" data-collapsed><aside class="dframe-sidebar"><div id="cpeek" class="dframe-sidebar-body"><div id="cnav" class="dframe-nav-scroll"></div></div></aside></div>
 <div class="epitaxy-root"><div id="pframe" class="dframe-root"><div id="pcontent" class="dframe-content" data-sim-native-ground>
 <div id="pground" class="epitaxy-root bg-surface-1" data-sim-native-ground data-popout-ground><div id="pcard" class="bg-surface-2 rounded-card"></div>
 <iframe id="pifr" srcdoc="<body>no background</body>"></iframe></div>
 <div data-tiles-line style="--tile-shell-ground:#111"><div id="ptiles" class="tiles-shell"><div id="pcorner" style="background:var(--tile-shell-ground)"></div></div></div></div></div></div>
 <div data-tiles-line style="--tile-shell-ground:#111"><div id="otiles" class="tiles-shell"></div></div>
+<div class="dframe-root" id="xframe"><div id="ycslot" class="w-full sticky before:bg-[var(--epitaxy-transcript-surface,var(--cds-surface-1))]"></div><div id="yrail" data-session-rail-flat class="pane-ground border-s bg-surface-2"></div><div id="yrailf" class="pane-ground border-s bg-surface-2"></div><div id="xdockbox" class="bg-[var(--epitaxy-transcript-surface,var(--cds-surface-1))]"></div><div id="xtcards" data-transcript-cards style="background-color:#1a1b23"></div><div id="xdockv" class="dock:bg-surface-1"></div><div id="xdockmenu" role="menu" class="dock:bg-surface-1"></div><div data-epitaxy-transcript-region><div id="xsticky" class="epitaxy-transcript-typography">sticky prompt</div><div id="xtrans" data-autoscroll-container style="--epitaxy-docked-column-height:112px"></div></div><div data-epitaxy-transcript-region><div id="xtrans0" data-autoscroll-container></div></div><div data-epitaxy-transcript-region dir="rtl"><div id="xtransrtl" data-autoscroll-container></div></div><div data-epitaxy-transcript-region><div id="xtranscard" data-autoscroll-container style="--epitaxy-docked-column-height:112px"><div data-transcript-cards><div class="epitaxy-question-card"></div></div></div></div><div data-epitaxy-transcript-region><div id="xtranstool" data-autoscroll-container style="--epitaxy-docked-column-height:112px"><div data-transcript-cards><div class="epitaxy-tool-card-in-flow"></div></div></div></div><div class="sticky top-0"><div id="xphg" data-cds-part="page-header-ground" style="background-color:#111"></div><div data-cds="PageHeader">Customize</div></div><div data-cds="Dialog"><div id="xdlgphg" data-cds-part="page-header-ground"></div></div><div id="xslot" class="tiles-slot" style="background-color:#111"><div class="tiles-shell"><div id="xpanel" data-cds="Panel" class="bg-surface-2"><div id="xproot" class="cds-root" style="background-color:#1a1a19"><div id="xpmenu" role="menu"></div><div id="xpoppanel" data-cds="Panel" class="bg-surface-3"></div></div></div><div data-cds="AssistantMessage"><div id="xmpanel" data-cds="Panel" class="bg-surface-2"></div></div></div></div><div class="tiles-slot"><div class="tiles-shell tiles-overlay-shell"><div class="overlay-wrap"><div id="xovpanel" data-cds="Panel" class="bg-surface-2"></div></div></div></div></div>
+<div class="dframe-root" id="xgframe" data-engine-glass><div data-epitaxy-transcript-region><div id="xtransglass" data-autoscroll-container></div></div></div>
+<div id="ophg" data-cds-part="page-header-ground" style="background-color:#111"></div>
+<div class="dframe-root" id="kframe" data-wco data-variant="web" data-strip-lined><main class="dframe-content"><div id="kinner" class="dframe-content-inner"><div data-testid="chat-column"><div id="khubscroll" class="hub-scroll-layer" data-log="true" data-autoscroll-container="true" data-claude-chat-column="true"><div id="khubmenu" role="menu"></div></div><div id="kbfade" data-testid="transcript-bottom-fade" class="page-fade-b"><div id="kbs" data-testid="transcript-bottom-backing-start" class="bg-page"></div><div id="kbe" data-testid="transcript-bottom-backing-end" class="bg-page"></div><div id="kgap" data-testid="transcript-bottom-gap" class="bg-page"></div></div><div id="kdock" data-chat-input-container class="sticky bottom-0 bg-page"><div data-cds-dock-masked><div id="kdcard" data-cds-dock-card class="relative z-0 bg-page before:page-fade-b-soft"><div id="kbanner" data-cds="Banner" class="rounded-composer stacks:bg-page"></div></div><div id="kditem" data-cds-dock-item class="in-data-cds-dock-masked:bg-page in-data-cds-dock-masked:before:page-fade-b-soft"><div id="kditemcard" class="rounded-composer bg-surface-1"></div></div><div id="kbstack" data-composer-block-stack class="in-data-cds-dock-masked:bg-linear-to-b"></div><div id="ksband" class="in-data-cds-dock-masked:bg-page"></div><div id="ksbandg" class="in-data-cds-dock-masked:bg-ground"></div><div id="kholder" data-composer-card-holder class="relative in-data-cds-dock-masked:bg-page"><div id="knotice" class="flex rounded-composer bg-surface-1 shadow-card-ring"></div><div id="kwrap" class="pointer-events-auto relative rounded-composer" style="background-color:#111"><div id="kshell" data-cds="ChatComposer" style="background-color:#111"><div id="kfield" class="bg-surface-popover rounded-composer shadow-composer"></div></div><div id="kchin" data-cds="ChatComposerChin" style="background-color:#111;box-shadow:0 0 8px #111"></div></div></div></div></div><div id="kdisc" data-disclaimer style="background-color:#111"></div></div><div style="--epitaxy-transcript-surface:#1a1a19"><div id="kcol" data-code-composer-column style="background-color:var(--epitaxy-transcript-surface)"><div id="ksticky" class="sticky bottom-0 pointer-events-none bg-[var(--epitaxy-transcript-surface)]"></div></div><div id="kback" data-docked-column-backing style="background-color:#1a1a19"></div><div id="kedge" data-docked-column-edge class="scroll-fade-strip-bottom" style="--cds-scroll-fade-strip-color:var(--epitaxy-transcript-surface,var(--cds-surface-1))"></div><div id="kfade" data-transcript-fade-strip style="background-image:linear-gradient(#111,#111)"></div></div></div></main></div>
+<div class="dframe-root" id="fframe" data-test-frost><div data-chat-input-container><div id="fshell" data-cds="ChatComposer" style="background-color:#111"></div></div></div>
+<div class="dframe-root" id="fframe2" data-test-frost-field><div data-chat-input-container><div id="fshell2" data-cds="ChatComposer" style="background-color:#111"><div id="ffield2" class="bg-surface-popover rounded-composer"><div data-cds="ChatComposerEditor"></div></div></div></div></div>
+<div id="odock" data-chat-input-container class="bg-page"><div data-cds="ChatComposer" id="oshell" style="background-color:#111"></div></div>
 <div class="dframe-root" id="mframe"><div data-tiles-line style="--tile-shell-ground:#111"><div id="mtiles" class="tiles-shell is-moving"></div></div></div>
 <style>.dframe-root:where([data-engine-glass]) .dframe-sidebar{background-color:rgba(20,20,20,0.4)!important;backdrop-filter:blur(14px)!important}</style>
 <div class="dframe-root" id="bframe" data-engine-backdrop-on data-engine-glass><aside id="bside" class="dframe-sidebar"></aside><main class="dframe-content"><div id="bd" data-engine-backdrop="mario"><svg><rect width="100" height="100" fill="#112233"/></svg></div><div data-cds="Toolbar"><div id="btground" data-cds-part="toolbar-ground"></div></div></main></div>
 <pre id="o"></pre>
-<script>var r={};["dlg","card","ground","frame","side","page","panel","term","xterm","code","cm","gut","fdlg","ifr","ifw","pframe","pcontent","pground","pcard","pifr","tiles","corner","ptiles","pcorner","otiles","mtiles","tground","hground","elev","elev2","elev3","flow","ring","pane","fpane","bframe","bside","btground"].forEach(function(k){r[k]=getComputedStyle(document.getElementById(k)).backgroundColor});r.bdOpacity=getComputedStyle(document.getElementById("bd")).opacity;r.bsideFilter=getComputedStyle(document.getElementById("bside")).backdropFilter;r.body=getComputedStyle(document.body).backgroundColor;o.textContent="CDB-BEGIN"+JSON.stringify(r)+"CDB-END"</script>`);
+<script>var r={};["dlg","card","ground","frame","side","navscroll","ownscroll","owninhost","episcroll","menu","menufade","elevscroll","cpeek","cnav","page","panel","term","xterm","code","cm","gut","fdlg","ifr","ifw","pframe","pcontent","pground","pcard","pifr","tiles","corner","ptiles","pcorner","otiles","mtiles","tground","hground","elev","elev2","elev3","flow","ring","pane","fpane","bframe","bside","btground","kbfade","kbs","kbe","kgap","kdock","kdcard","kbanner","kditem","kditemcard","kbstack","ksband","ksbandg","khubscroll","khubmenu","kholder","knotice","kwrap","kshell","kfield","kchin","kdisc","kcol","ksticky","kback","kedge","kfade","fshell","fshell2","ffield2","odock","oshell","xdockbox","xtcards","xdockv","xdockmenu","xslot","xpanel","xproot","xpmenu","xpoppanel","xmpanel","xovpanel","ophg"].forEach(function(k){r[k]=getComputedStyle(document.getElementById(k)).backgroundColor});r.xtcardsBefore=getComputedStyle(document.getElementById("xtcards"),"::before").backgroundColor;r.bdOpacity=getComputedStyle(document.getElementById("bd")).opacity;r.bsideFilter=getComputedStyle(document.getElementById("bside")).backdropFilter;r.body=getComputedStyle(document.body).backgroundColor;r.kchinShadow=getComputedStyle(document.getElementById("kchin")).boxShadow;r.kdockBefore=getComputedStyle(document.getElementById("kdock"),"::before").backgroundColor;r.kdockBeforeShadow=getComputedStyle(document.getElementById("kdock"),"::before").boxShadow;r.kdcardBeforeBg=getComputedStyle(document.getElementById("kdcard"),"::before").backgroundColor;r.kdcardBeforeImg=getComputedStyle(document.getElementById("kdcard"),"::before").backgroundImage;r.kditemBeforeBg=getComputedStyle(document.getElementById("kditem"),"::before").backgroundColor;r.kditemBeforeImg=getComputedStyle(document.getElementById("kditem"),"::before").backgroundImage;r.kbfadeImg=getComputedStyle(document.getElementById("kbfade")).backgroundImage;r.kbstackImg=getComputedStyle(document.getElementById("kbstack")).backgroundImage;r.kedgeImg=getComputedStyle(document.getElementById("kedge")).backgroundImage;r.kfadeImage=getComputedStyle(document.getElementById("kfade")).backgroundImage;r.hgroundDisplay=getComputedStyle(document.getElementById("hground")).display;r.innerBefore=getComputedStyle(document.getElementById("kinner"),"::before").backgroundColor;r.ycslotBefore=getComputedStyle(document.getElementById("ycslot"),"::before").backgroundColor;r.yrail=getComputedStyle(document.getElementById("yrail")).backgroundColor;r.yrailf=getComputedStyle(document.getElementById("yrailf")).backgroundColor;r.xphgDisplay=getComputedStyle(document.getElementById("xphg")).display;r.xdlgphgDisplay=getComputedStyle(document.getElementById("xdlgphg")).display;r.ophgDisplay=getComputedStyle(document.getElementById("ophg")).display;r.xtransMask=getComputedStyle(document.getElementById("xtrans")).maskImage||getComputedStyle(document.getElementById("xtrans")).webkitMaskImage;r.xtransSize=getComputedStyle(document.getElementById("xtrans")).maskSize||getComputedStyle(document.getElementById("xtrans")).webkitMaskSize;r.xtransPos=getComputedStyle(document.getElementById("xtrans")).maskPosition||getComputedStyle(document.getElementById("xtrans")).webkitMaskPosition;r.xtrans0Size=getComputedStyle(document.getElementById("xtrans0")).maskSize||getComputedStyle(document.getElementById("xtrans0")).webkitMaskSize;r.xtransrtlPos=getComputedStyle(document.getElementById("xtransrtl")).maskPosition||getComputedStyle(document.getElementById("xtransrtl")).webkitMaskPosition;r.xstickyMask=getComputedStyle(document.getElementById("xsticky")).maskImage||getComputedStyle(document.getElementById("xsticky")).webkitMaskImage;r.xtranscardMask=getComputedStyle(document.getElementById("xtranscard")).maskImage||getComputedStyle(document.getElementById("xtranscard")).webkitMaskImage;r.xtranscardSize=getComputedStyle(document.getElementById("xtranscard")).maskSize||getComputedStyle(document.getElementById("xtranscard")).webkitMaskSize;r.xtranstoolMask=getComputedStyle(document.getElementById("xtranstool")).maskImage||getComputedStyle(document.getElementById("xtranstool")).webkitMaskImage;r.xtransglassMask=getComputedStyle(document.getElementById("xtransglass")).maskImage||getComputedStyle(document.getElementById("xtransglass")).webkitMaskImage;r.kcolVar=getComputedStyle(document.getElementById("kcol")).getPropertyValue("--epitaxy-transcript-surface").trim();r.fshellFilter=getComputedStyle(document.getElementById("fshell")).backdropFilter;r.ffield2Filter=getComputedStyle(document.getElementById("ffield2")).backdropFilter;o.textContent="CDB-BEGIN"+JSON.stringify(r)+"CDB-END"</script>`);
     const dump = execFileSync(chromium, ["--headless", "--disable-gpu", "--no-sandbox", "--virtual-time-budget=2000",
       "--dump-dom", "file://" + f], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     const m = /CDB-BEGIN(\{.*?\})CDB-END/.exec(dump.replace(/&quot;/g, '"'));
@@ -203,8 +260,15 @@ const sender = { sender: { getURL: () => "https://claude.ai/x", isDestroyed: () 
     // panel cards, terminal and CodeView inside it stay clear, so nothing stacks.
     const clear = (v) => v === "rgba(0, 0, 0, 0)";
     ok(!!got.frame && !clear(got.frame) && !/^rgb\(/.test(got.frame), "the frame root carries the alpha (" + got.frame + ")");
-    const stacked = ["body", "ground", "side", "page", "panel", "term", "xterm", "code", "cm", "gut", "tiles", "corner", "flow", "ring", "pane"].filter((k) => !clear(got[k]));
+    const stacked = ["body", "ground", "side", "navscroll", "ownscroll", "owninhost", "episcroll", "page", "panel", "term", "xterm", "code", "cm", "gut", "tiles", "corner", "flow", "ring", "pane"].filter((k) => !clear(got[k]));
     ok(stacked.length === 0, "nothing above or inside the frame adds a second layer" + (stacked.length ? ": " + stacked.map((k) => k + "=" + got[k]).join(", ") : ""));
+    ok(clear(got.navscroll) && clear(got.ownscroll) && clear(got.owninhost) && clear(got.episcroll),
+       "sub-2x own-scroll-layers (.dframe-nav-scroll, .own-scroll-layer, .own-scroll-layer-in-host, .epitaxy-own-scroll-layer) stay clear (#340): " +
+       JSON.stringify({ navscroll: got.navscroll, ownscroll: got.ownscroll, owninhost: got.owninhost, episcroll: got.episcroll }));
+    ok(got.menu === "rgb(51, 51, 51)" && got.menufade === "rgb(51, 51, 51)" && got.elevscroll === "rgb(38, 38, 36)",
+       "solid menus (even carrying [data-scroll-fade]) and elevated cards carrying .own-scroll-layer stay opaque (" + got.menu + ", " + got.menufade + ", " + got.elevscroll + ")");
+    ok(got.cpeek === "rgb(48, 48, 48)" && clear(got.cnav),
+       "collapsed sidebar hover-peek keeps its opaque popover surface while .dframe-nav-scroll inside stays clear (" + got.cpeek + ", " + got.cnav + ")");
     ok(/^rgb\(38, 38, 36\)$/.test(got.fdlg || ""), "a Dialog inside the frame stays solid (" + got.fdlg + ")");
     // Embedded documents get an opaque backing (the page has no background of its own).
     ok(got.ifr === "rgb(26, 26, 25)", "an iframe in the frame gets an opaque surface-1 backing (" + got.ifr + ")");
@@ -233,6 +297,60 @@ const sender = { sender: { getURL: () => "https://claude.ai/x", isDestroyed: () 
     ok(clear(got.bframe) && clear(got.bside) && clear(got.btground) && got.bdOpacity === "0.8" && got.bsideFilter === "none",
        "with an animated SVG backdrop active, [data-engine-backdrop] carries the window alpha while the frame, sidebar and toolbar ground go clear (" +
        JSON.stringify({ bframe: got.bframe, bside: got.bside, btground: got.btground, bdOpacity: got.bdOpacity, bsideFilter: got.bsideFilter }) + ")");
+    // The composer dock: once a conversation has messages, Chat's input container,
+    // dock cards/items/block stacks, card holder, ChatComposer shell, chin and
+    // the transcript's bottom backings/fade, and the Code tab's composer column
+    // and docked backing/edge, painted the page colour over the frame - a second
+    // alpha layer (or an 85% black relative-color fade edge), a darker box round
+    // the input.
+    const dstacked = ["kbfade", "kbs", "kbe", "kgap", "kdock", "kdcard", "kditem", "kbstack", "ksband", "ksbandg", "khubscroll", "kholder", "kwrap", "kshell", "kchin", "kdisc", "kcol", "ksticky", "kback", "kedge", "kfade"].filter((k) => !clear(got[k]));
+    ok(dstacked.length === 0 && clear(got.innerBefore) && got.khubmenu === "rgb(51, 51, 51)" && clear(got.kdockBefore) && got.kdockBeforeShadow === "none" &&
+       clear(got.kdcardBeforeBg) && got.kdcardBeforeImg === "none" &&
+       clear(got.kditemBeforeBg) && got.kditemBeforeImg === "none" &&
+       got.kchinShadow === "none" && got.kbfadeImg === "none" && got.kbstackImg === "none" &&
+       got.kedgeImg === "none" && got.kfadeImage === "none" && got.kcolVar === "transparent",
+       "the composer dock (Chat and Code) adds no second layer on the frame" + (dstacked.length ? ": " + dstacked.map((k) => k + "=" + got[k]).join(", ") : "") +
+       " " + JSON.stringify({ before: got.kdockBefore, beforeShadow: got.kdockBeforeShadow, kdcardBefore: [got.kdcardBeforeBg, got.kdcardBeforeImg], kditemBefore: [got.kditemBeforeBg, got.kditemBeforeImg], chinShadow: got.kchinShadow, bfade: got.kbfadeImg, bstack: got.kbstackImg, edge: got.kedgeImg, fade: got.kfadeImage, colVar: got.kcolVar }));
+    ok(got.kfield === "rgb(51, 51, 51)" && got.knotice === "rgb(26, 26, 25)" &&
+       got.kbanner === "rgb(17, 17, 17)" && got.kditemcard === "rgb(26, 26, 25)",
+       "the rounded input field and notice cards in the dock keep their solid ground (" + got.kfield + ", " + got.knotice + ", " + got.kbanner + ", " + got.kditemcard + ")");
+    ok(!clear(got.fshell) && got.fshellFilter !== "none",
+       "opt-in frosted ChatComposer keeps its frosted fill and blur over the :where() clear rule (" + got.fshell + ", " + got.fshellFilter + ")");
+    ok(clear(got.fshell2) && !clear(got.ffield2) && got.ffield2 !== "rgb(51, 51, 51)" && got.ffield2Filter !== "none",
+       "opt-in frostedReplyField keeps the shell clear and frosts the inner field (" + got.fshell2 + ", " + got.ffield2 + ", " + got.ffield2Filter + ")");
+    ok(!clear(got.odock) && got.oshell === "rgb(17, 17, 17)", "outside a frame the dock keeps its fills (" + got.odock + ", " + got.oshell + ")");
+    // The Code dock's bare transcript-surface backing and dock:bg-surface-1 (the
+    // box behind question and permission cards), the page-header-ground of pages
+    // without a [data-cds=Page] wrapper, and docked side panes (.tiles-slot).
+    ok(clear(got.xdockbox) && clear(got.xtcards) && clear(got.xtcardsBefore) && clear(got.xdockv) && got.xdockmenu === "rgb(51, 51, 51)",
+       "the Code dock's bare backings and [data-transcript-cards] go clear while a menu carrying dock:bg-surface-1 stays solid (" +
+       [got.xdockbox, got.xtcards, got.xtcardsBefore, got.xdockv, got.xdockmenu].join(", ") + ")");
+    ok(got.xphgDisplay === "none" && got.hgroundDisplay === "none" && got.xdlgphgDisplay !== "none" && got.ophgDisplay !== "none",
+       "a page-header-ground in the frame is hidden with or without a Page wrapper, keeping Dialog and outside grounds visible (" +
+       [got.xphgDisplay, got.hgroundDisplay, got.xdlgphgDisplay, got.ophgDisplay].join(", ") + ")");
+    // 6.28899: the card slot's backing moved to ::before, and the docked session
+    // rail is [data-session-rail-flat].pane-ground.bg-surface-2.
+    ok(clear(got.ycslotBefore), "the card slot's ::before backing goes clear (" + got.ycslotBefore + ")");
+    ok(clear(got.yrail) && got.yrailf === "rgb(38, 38, 36)", "the docked session rail is clear, a floating one stays solid (" + got.yrail + ", " + got.yrailf + ")");
+    ok(clear(got.xslot) && clear(got.xpanel) && clear(got.xproot) &&
+       got.xpmenu === "rgb(51, 51, 51)" && got.xpoppanel === "rgb(51, 51, 51)" &&
+       got.xmpanel === "rgb(38, 38, 36)" && got.xovpanel === "rgb(38, 38, 36)",
+       "a docked side pane adds no second layer while menus, surface-3 popovers, assistant-message panels and overlay panes stay solid (" +
+       [got.xslot, got.xpanel, got.xproot, got.xpmenu, got.xpoppanel, got.xmpanel, got.xovpanel].join(", ") + ")");
+    ok(/linear-gradient.*(?:transparent|rgba\(0, 0, 0, 0\))/.test(got.xtransMask || "") &&
+       /112px/.test(got.xtransSize || "") &&
+       /^16px (?:100%|calc\(100% - 0px\)), 100% (?:100%|calc\(100% - 0px\))$/.test(got.xtrans0Size || "") &&
+       /^100%\s+0/.test(got.xtransPos || "") &&
+       /^(?:0%|0px)\s+0/.test(got.xtransrtlPos || "") &&
+       got.xstickyMask === "none" &&
+       got.xtransglassMask === "none" &&
+       /linear-gradient/.test(got.xtranscardMask || "") &&
+       !/transparent|rgba\(0, 0, 0, 0\)/.test(got.xtranscardMask || "") &&
+       /112px/.test(got.xtranscardSize || "") &&
+       /linear-gradient/.test(got.xtranstoolMask || "") &&
+       !/transparent|rgba\(0, 0, 0, 0\)/.test(got.xtranstoolMask || ""),
+       "the Code scrollport fades out above --epitaxy-docked-column-height with LTR/RTL scrollbar strips, while sticky prompt pills, [data-engine-glass], and in-flow question/tool cards stay un-faded (" +
+       JSON.stringify({ xtransMask: got.xtransMask, xtransSize: got.xtransSize, xtrans0Size: got.xtrans0Size, xtransPos: got.xtransPos, xtransrtlPos: got.xtransrtlPos, xstickyMask: got.xstickyMask, xtransglassMask: got.xtransglassMask, xtranscardMask: got.xtranscardMask, xtranscardSize: got.xtranscardSize, xtranstoolMask: got.xtranstoolMask }) + ")");
     rmSync(d, { recursive: true });
   }
 }
@@ -631,7 +749,6 @@ function openPopout(r, opener, name, opts) {
      "the CSS gives iframes and webviews without a bg-* utility an opaque backing");
   ok(/html \.dframe-root \.cds-pane-ground\{background:transparent!important\}/.test(css), "the CSS clears the docked .cds-pane-ground inside the frame");
   ok(/html \.dframe-root \.rounded-composer\.bg-surface-1:not\(#_\)\{background-color:var\(--cds-surface-1\)!important\}/.test(css), "the CSS keeps notice cards in the composer stack solid");
-  ok(/html \.dframe-root \.cdb-tabs-bar\{background:transparent!important\}/.test(css), "the CSS clears our panel-tabs bar inside the frame");
   ok(/html \.dframe-root \.bg-surface-1:is\(\.shadow-panel-md,\.shadow-panel-lg,\.shadow-popover\):not\(#_\)\{background-color:var\(--cds-surface-1\)!important\}/.test(css) &&
      !/shadow-panel-sm/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")), "the CSS makes elevated cards solid again, and shadow-panel-sm is not one of them");
   ok(/\[data-cds-part=toolbar-ground\],html \.dframe-root \[data-cds=Page\] \[data-cds-part=page-header-ground\]\{--_toolbar-ground-fill:80%!important;background-color:color-mix\(in srgb,var\(--cds-page-bg\) 80%,transparent\)!important\}/.test(css),
@@ -823,7 +940,10 @@ function openPopout(r, opener, name, opts) {
   if (!existsSync(BIN)) {
     console.log("  skip patches/community/add_feature_window_transparency is not compiled: the fixture checks");
   } else {
-    const MAIN = "function mk(){return{backgroundColor:fQn({signedIn:c}),opacity:1,icon:z}}\n";
+    // 6.28899.2: the call-site literal closes with the backgroundColor/opacity
+    // pair and is handed to the options builder, which spreads it first.
+    const MAIN = "function kOr(e,t){return{...e,title:_yr(),titleBarStyle:\"hidden\",icon:z,webPreferences:{preload:P(\".vite/build/mainWindow.js\"),...t&&{additionalArguments:t}}}}" +
+      "function mk(){return(e=>BEe(new u.BrowserWindow(e)))(kOr({...rSe(e),titleBarOverlay:!0,backgroundColor:fQn({signedIn:c}),opacity:+!c},d?void 0:l))}\n";
     const MGR = "/*FX-BEGIN*/class M{constructor(){this.pendingWindows=new Map;this.config={devWarnings:!1}}" +
       "getDefaultWindowOptions(){return{width:800,webPreferences:{sandbox:!0}}}" +
       "buildConstructorOptions(e,n){return{transparent:e.transparent??!1,frame:e.frame??!0,titleBarStyle:e.titleBarStyle}}" +
@@ -884,6 +1004,10 @@ function openPopout(r, opener, name, opts) {
     ok(twice.code !== 0 && /matched 2\/1/.test(twice.out), "fixture with two matching handlers: the patch fails");
     const skew = run('"use strict";' + MAIN + MGR.replace("buildConstructorOptions(a.props,e)", "buildConstructorOptions(a.props,x)"));
     ok(skew.code !== 0 && /do not line up/.test(skew.out), "fixture whose opener does not line up: the patch fails");
+    const withProps = run('"use strict";' + MAIN + MGR.replace("this.getDefaultWindowOptions()", "this.getDefaultWindowOptions(a.props)"));
+    ok(withProps.code === 0 && /1\/1|applied/.test(withProps.out), "fixture with getDefaultWindowOptions(a.props) (v19.9903.0 shape): the patch succeeds");
+    const skewProps = run('"use strict";' + MAIN + MGR.replace("this.getDefaultWindowOptions()", "this.getDefaultWindowOptions(x.props)"));
+    ok(skewProps.code !== 0 && /do not line up/.test(skewProps.out), "fixture whose getDefaultWindowOptions arg does not line up: the patch fails");
     const shadowDefaults = run('"use strict";' + MAIN + MGR.replace("n=this.getDefaultWindowOptions()", "r=this.getDefaultWindowOptions()").replace("{...n,...t,", "{...r,...t,"));
     ok(shadowDefaults.code !== 0 && /shadows the frame name or the opener/.test(shadowDefaults.out),
        "fixture whose defaults variable shadows the frame name: the patch fails");
@@ -896,8 +1020,18 @@ function openPopout(r, opener, name, opts) {
     const shadowDefOpener = run('"use strict";' + MAIN + MGR.replace("n=this.getDefaultWindowOptions()", "e=this.getDefaultWindowOptions()").replace("{...n,...t,", "{...e,...t,"));
     ok(shadowDefOpener.code !== 0 && /shadows the frame name or the opener/.test(shadowDefOpener.out),
        "fixture whose defaults variable shadows the opener: the patch fails");
-    const half = run(good.text.replace("...globalThis.__cdbWinTransExtra(),", ""));
+    const spread = good.text.split("opacity:+!c,...globalThis.__cdbWinTransExtra()},d?void 0:l)").length - 1;
+    ok(spread === 1, "fixture: the spread closes the main-window literal handed to the options builder");
+    const half = run(good.text.replace(",...globalThis.__cdbWinTransExtra()}", "}"));
     ok(half.code !== 0 && /half-patched/.test(half.out), "a half-patched bundle fails instead of passing");
+    const ownKey = run('"use strict";' + MAIN.replace("icon:z,", "icon:z,transparent:!1,") + MGR);
+    ok(ownKey.code !== 0 && /sets transparent\/backgroundColor itself/.test(ownKey.out),
+       "fixture whose options builder sets transparent itself: the patch fails");
+    const noBuilder = run('"use strict";' + MAIN.replace("mainWindow.js", "quickWindow.js") + MGR);
+    ok(noBuilder.code !== 0 && /options builder matched 0\/1/.test(noBuilder.out),
+       "fixture without the main-window options builder: the patch fails");
+    const oldShape = run('"use strict";' + "function mk(){return{backgroundColor:fQn({signedIn:c}),opacity:1,icon:z}}\n" + MGR);
+    ok(oldShape.code !== 0, "the pre-v6 single-literal shape fails loud (re-audit)");
     rmSync(d, { recursive: true });
   }
 }

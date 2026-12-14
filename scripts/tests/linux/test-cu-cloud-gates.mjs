@@ -103,8 +103,12 @@ function splitParts(blob) {
   return { names, bodies };
 }
 function exportTarget(body, alias) {
-  const all = [...body.matchAll(new RegExp("Object\\.defineProperty\\(exports,([\"`])" + esc(alias) + "\\1,\\{enumerable:!0,get:function\\(\\)\\{return ([\\w$]+)\\}\\}\\)", "g"))];
-  return all.length === 1 ? all[0][2] : null;
+  const a = esc(alias);
+  const all = [
+    ...body.matchAll(new RegExp("Object\\.defineProperty\\(exports,([\"`])" + a + "\\1,\\{enumerable:!0,get:function\\(\\)\\{return ([\\w$]+)\\}\\}\\)", "g")),
+    ...body.matchAll(new RegExp("(?:^|[^\\w$.])exports\\." + a + "=([\\w$]+)(?=[,;\\s}]|$)", "g")),
+  ];
+  return all.length === 1 ? (all[0][2] || all[0][1]) : null;
 }
 function requiredChunk(body, ns) {
   // Any quote style: upstream's minifier has switched between them before.
@@ -121,16 +125,17 @@ function functionSource(src, name) {
   }
   return null;
 }
-const DISPATCH_RE = /async function ([\w$]+)\(([\w$]+),[\w$]+,[\w$]+,[\w$]+\)\{let\{logger:[\w$]+,serverName:[\w$]+\}=\2,[\w$]+=[\w$]+\([\w$]+\);if\(\2\.isDisabled\(\)\)/;
+// v6.28899.2 builds the context with the adapter too: `o=wl(e,r)`.
+const DISPATCH_RE = /async function ([\w$]+)\(([\w$]+),([\w$]+),([\w$]+),[\w$]+\)\{(?:if\([\w$]+\(\3,\4\)\)\{[^{}]{0,250}\})?let\{logger:[\w$]+,serverName:[\w$]+\}=\2,[\w$]+=[\w$]+\((?:\2,)?[\w$]+\)(?:;|,([\w$]+)=[\w$]+\(\2,\3\);if\(\5\)return \5;)if\(\2\.isDisabled\(\)\)/;
 const SCREEN_REF_RE = /\{bundleId:([\w$]+)\.([\w$]+),displayName:"Screen"\}/;
 const DENIED_RE = /this\.isUserDenied=([\w$]+)\.([\w$]+)\(/;
 // Upstream's own Wayland executor: what ours mirrors.
 const UP_WL_FRONT_RE = /async getFrontmostApp\(\)\{return ([\w$]+)\.([\w$]+)\(\)\?\{bundleId:([\w$]+)\+\1\.([\w$]+),displayName:`\$\{[\w$]+\.app\.getName\(\)\} dialog`\}:[\w$]+\.BrowserWindow\.getFocusedWindow\(\)\?\{bundleId:\3,displayName:[\w$]+\.app\.getName\(\)\}:\{bundleId:\1\.([\w$]+),displayName:"Screen"\}\},async getKeyFocusApp\(\)\{return this\.getFrontmostApp\(\)\}/;
 const CTX_RE = /\{sessionId:[\w$]+,skipFirstRequestWarnings:!0,getAllowedApps:\(\)=>([\w$]+)\(([\w$]+)\.grants\),getGrantFlags:/;
-const PATCHED_CTX_RE = /getAllowedApps:\(\)=>process\.platform==="linux"&&typeof globalThis\.__cdbCuWithScreenGrant=="function"\?globalThis\.__cdbCuWithScreenGrant\(([\w$]+)\(([\w$]+)\.grants\),([\w$]+)\.([\w$]+)\(\),([\w$]+)\.([\w$]+),\5\.([\w$]+),([\w$]+)\.([\w$]+)\):\1\(\2\.grants\),/;
+const PATCHED_CTX_RE = /getAllowedApps:\(\)=>process\.platform==="linux"&&typeof globalThis\.__cdbCuWithScreenGrant=="function"\?globalThis\.__cdbCuWithScreenGrant\(([\w$]+)\(([\w$]+)\.grants\),([\w$]+)\.([\w$]+)\(\),([\w$]+)\.([\w$]+),\5\.([\w$]+),([\w$]+)\.([\w$]+),([\w$]+)\.([\w$]+)\(\)\.getHoldRemoteDesktops\?\.\(\)\):\1\(\2\.grants\),/;
 const PATCHED_STORE_RE = /([\w$]+)\.apps=process\.platform==="linux"\?\[\.\.\.([\w$]+)\]\.filter\(__cuScr=>__cuScr\.bundleId!==([\w$]+)\.([\w$]+)\):\[\.\.\.\2\],\1\.flags=/;
-const DIALOG_FN_RE = /function [\w$]+\(\)\{if\(([\w$]+)>0\)throw Error\("A Claude dialog is open on the screen; wait for the user to answer it before clicking, scrolling or typing\."\)\}function ([\w$]+)\(\)\{return \1>0\}/;
-const PATCHED_DIALOG_RE = /\{return [\w$]+>0\}process\.platform==="linux"&&\(globalThis\.__cdbCuDialogOpen=([\w$]+)\);/;
+const DIALOG_FN_RE = /function [\w$]+\(\)\{if\(([\w$]+)(?:>0|\.size>0|\(\))\)throw Error\("A Claude dialog is open on the screen; wait for the user to answer it before clicking, scrolling or typing\."\)\}(?:function ([\w$]+)\(\)\{return \1>0\})?/;
+const PATCHED_DIALOG_RE = /\{return (?:[\w$]+>0|[\w$]+\.size>0)\}process\.platform==="linux"&&\(globalThis\.__cdbCuDialogOpen=([\w$]+)\);/;
 
 let bundle = null;
 let skipped = false;
@@ -193,7 +198,7 @@ if (bundle) {
       ok(!!suffixLocal && new RegExp("(?<![\\w$.])" + esc(suffixLocal) + "=\" \\(dialog\\)\"").test(nsP.body), "its dialog suffix is \" (dialog)\"");
       const dlgLocal = nsP && exportTarget(nsP.body, um[2]);
       const dfm = DIALOG_FN_RE.exec(bundle.blob);
-      ok(!!dfm && dfm[2] === dlgLocal, "its dialog check is the predicate 17f exposes", dlgLocal + " vs " + (dfm && dfm[2]));
+      ok(!!dfm && (dfm[2] || dfm[1]) === dlgLocal, "its dialog check is the predicate 17f exposes", dlgLocal + " vs " + (dfm && (dfm[2] || dfm[1])));
     }
     ok(countRe(bundle.blob, CTX_RE) === 1, "the cloud dispatch context reads its grants once (`getAllowedApps:()=>G(i.grants)`)");
     disp = { name: d.name, body: d.body, fn: fm && fm[1], nsName: sm && sm[1], nsFile, screenAlias: sm && sm[2], deniedNs: dm && dm[1], deniedAlias: dm && dm[2] };
@@ -216,7 +221,7 @@ if (bundle) {
     ok(r1.status === 0 && !/\[FAIL\]/.test(r1.out), "first run exits 0 without [FAIL]", r1.out.split("\n").filter((l) => /FAIL|Error/.test(l)).join(" | "));
     ok(r1.out.includes(`[PASS] ${EXPECTED_PATCHES}/${EXPECTED_PATCHES} sub-patches applied`), `[PASS] ${EXPECTED_PATCHES}/${EXPECTED_PATCHES}`);
     ok(/\[OK\] 16f cloud screen pseudo-grant: .*\(2 sites\)/.test(r1.out), "16f reported [OK] (2 sites)");
-    ok(/\[OK\] 17f dialog-open predicate: [\w$]+ \(counter [\w$]+, counted by upstream's dialog wrapper\)/.test(r1.out), "17f reported [OK]");
+    ok(/\[OK\] 17f dialog-open predicate: [\w$]+ \((?:counter|state) [\w$]+, tracked by upstream's dialog wrapper\)/.test(r1.out), "17f reported [OK]");
     ok(/\[OK\] 17g own-input marker: [\w$]+ \(counts [\w$]+, read by the guard [\w$]+ installs\) exposed as globalThis\.__cdbCuMarkInput where the guard is installed/.test(r1.out), "17g reported [OK]");
     ok(/\[OK\] 16d screen pseudo-grant: .* unless the backend shares the whole screen without a hit test and upstream's gate checks/.test(r1.out), "16d reported [OK] with the shared predicate");
     patchedBlob = readFileSync(r1.file, "utf8");
@@ -240,6 +245,13 @@ if (bundle) {
       ok(!!scr && new RegExp("(?<![\\w$.])" + esc(scr) + "=\"com\\.anthropic\\.cu\\.screen\"").test(kBody), "16f hands upstream's Screen id", scr);
       const sm = PATCHED_STORE_RE.exec(cb);
       ok(!!sm && sm[3] === pm[3] && sm[4] === pm[9], "the store filter drops that same id");
+      // v6.28899.2: the hold-remote-desktops answer is read from the same chunk
+      // export upstream's local rule reads it from (`i.t().getHoldRemoteDesktops?.()`).
+      const LOCAL_HOLD_RE = /getAllowedApps:\(\)=>[\w$]+\([\w$]+\.getCuAllowedApps\?\.\(\)\?\?\[\],[\w$]+\.[\w$]+\(\),([\w$]+)\.([\w$]+)\(\)\.getHoldRemoteDesktops\?\.\(\)\)/;
+      const li = after.bodies.findIndex((b) => LOCAL_HOLD_RE.test(b));
+      const lm = li >= 0 && LOCAL_HOLD_RE.exec(after.bodies[li]);
+      ok(!!lm && requiredChunk(after.bodies[li], lm[1]) === requiredChunk(cb, pm[10]) && lm[2] === pm[11],
+        "16f hands the hold-remote-desktops answer from the same chunk export as upstream's local rule", lm && (lm[1] + "." + lm[2] + "() / " + pm[10] + "." + pm[11] + "()"));
       for (const name of new Set([after.names[ci], after.names[after.bodies.findIndex((b) => PATCHED_DIALOG_RE.test(b))]])) {
         const f = path.join(scratch, name);
         writeFileSync(f, after.bodies[after.names.indexOf(name)]);
@@ -254,7 +266,7 @@ if (bundle) {
       const r8 = run(patchedBlob.replace(gm[0], gm[1]), "missing_17g.js");
       ok(r8.status !== 0 && /half-patched input: .*missing: 17g own-input marker/.test(r8.out), "bundle without 17g's assignment: refused as half-patched, missing 17g");
     }
-    const r9 = run(bundle.blob.replace(/(\.app\.on\()"web-contents-created"(,\(\(([\w$]+),([\w$]+)\)=>[\w$]+\(\4\)\)\)\}var [\w$]+=0;)/, '$1"web-contents-gone"$2'), "guard_moved.js");
+    const r9 = run(bundle.blob.replaceAll(/(\b[\w$]+\.on\()"web-contents-created"(,\(\(([\w$]+),([\w$]+)\)=>[\w$]+\(\4\)\){2,3}\})/g, '$1"web-contents-gone"$2'), "guard_moved.js");
     ok(r9.status !== 0 && /\[FAIL\] 17g guard install branch/.test(r9.out) && !/\[PASS\]/.test(r9.out), "pristine bundle whose guard no longer hooks web-contents-created: [FAIL] 17g, no [PASS]");
     // Rule 6: no false success.
     const dm = PATCHED_DIALOG_RE.exec(patchedBlob);
@@ -266,7 +278,7 @@ if (bundle) {
     const r5 = run(bundle.blob.replace(CTX_RE, (s) => s.replace("skipFirstRequestWarnings:!0", "skipFirstRequestWarnings:!1")), "ctx_moved.js");
     ok(r5.status !== 0 && /\[FAIL\] 16f cloud dispatch context/.test(r5.out) && !/\[PASS\]/.test(r5.out), "pristine bundle whose cloud context moved: [FAIL] 16f, no [PASS]");
     const r6 = run(bundle.blob.replace("throw Error(\"A Claude dialog is open on the screen;", "throw Error(\"A Claude dialog is open on screen;"), "dialog_moved.js");
-    ok(r6.status !== 0 && /\[FAIL\] 17f dialog-open predicate/.test(r6.out) && !/\[PASS\]/.test(r6.out), "pristine bundle whose dialog check moved: [FAIL] 17f, no [PASS]");
+    ok(r6.status !== 0 && /\[FAIL\] 17f dialog-open (?:predicate|thrower)/.test(r6.out) && !/\[PASS\]/.test(r6.out), "pristine bundle whose dialog check moved: [FAIL] 17f, no [PASS]");
     const r7 = run(bundle.blob.replace(/(\.apps=)\[\.\.\.([\w$]+)\],([\w$]+\.flags=[\w$]+,[\w$]+\.flagsGrantedAt=)/, "$1[].concat($2),$3"), "store_moved.js");
     ok(r7.status !== 0 && /\[FAIL\] 16f cloud context: `onAllowedAppsChanged/.test(r7.out) && !/\[PASS\]/.test(r7.out), "pristine bundle whose grant store moved: [FAIL] 16f, no [PASS]");
   }
@@ -274,7 +286,11 @@ if (bundle) {
 
 // ── upstream's dispatcher, loaded from the bundle ──────────────────────────
 function loadDispatcher(electronStub) {
-  const src = disp.body.replace(/\/\/# sourceMappingURL=.*$/m, "") + "\n;globalThis.__cdbT326={dispatch:" + disp.fn + "};";
+  const inner = disp.body
+    .replace(/^\(function \(exports, require, module, __filename, __dirname\) \{ /, "")
+    .replace(/\n\}\)\.apply\(this,arguments\);\s*$/, "")
+    .replace(/\/\/# sourceMappingURL=.*$/m, "");
+  const src = inner + "\n;globalThis.__cdbT326={dispatch:" + disp.fn + "};";
   const denied = (ids) => (id) => Array.isArray(ids) && ids.includes(id);
   const nsCache = new Map();
   const ns = (file) => {
@@ -282,7 +298,22 @@ function loadDispatcher(electronStub) {
     const known = {};
     if (file === disp.nsFile) known[disp.screenAlias] = SCREEN;
     if (requiredChunk(disp.body, disp.deniedNs) === file) known[disp.deniedAlias] = denied;
-    const p = new Proxy(known, { get(t, k) { if (k in t) return t[k]; if (typeof k === "symbol") return undefined; return () => null; } });
+    // Unknown members are callables that also answer the array methods a chunk
+    // may run at load (v6.28899.2: `new Set(t.s.flatMap(...))`).
+    const stubFn = () => { const f = () => null; for (const [m, v] of [["flatMap", []], ["map", []], ["filter", []], ["some", false], ["includes", false], ["forEach", undefined]]) f[m] = () => v; return f; };
+    // v6.28899.2: the key tool asks the core chunk to split a chord into keys
+    // and modifiers (`function Bt(t){let n=e.K9(t);return e.R9(t)||n.length===1&&
+    // n[0]==="tab"&&e.G9(t).every(...)}`); both answer lists.
+    const chordRe = /let ([\w$]+)=([\w$]+)\.([\w$]+)\([\w$]+\);return \2\.[\w$]+\([\w$]+\)\|\|\1\.length===1&&\1\[0\]==="tab"&&\2\.([\w$]+)\([\w$]+\)\.every/;
+    const cm = chordRe.exec(disp.body);
+    if (cm && requiredChunk(disp.body, cm[2]) === file) { known[cm[3]] = () => []; known[cm[4]] = () => []; }
+    for (const fm of disp.body.matchAll(/([\w$]+)\.([\w$]+)\([^()]*\)\.flatMap\(/g)) {
+      if (requiredChunk(disp.body, fm[1]) === file && !(fm[2] in known)) known[fm[2]] = () => [];
+    }
+    const keySetRe = /case"hold_key":return ([\w$]+)\.([\w$]+)\(/;
+    const km = keySetRe.exec(disp.body);
+    if (km && requiredChunk(disp.body, km[1]) === file) known[km[2]] = () => new Set();
+    const p = new Proxy(known, { get(t, k) { if (k in t) return t[k]; if (typeof k === "symbol") return undefined; return stubFn(); } });
     nsCache.set(file, p);
     return p;
   };
@@ -293,7 +324,7 @@ function loadDispatcher(electronStub) {
     throw new Error("dispatcher require " + id);
   };
   const mod = { exports: {} };
-  new Function("require", "exports", "module", src)(req, mod.exports, mod);
+  new Function("exports", "require", "module", "__filename", "__dirname", src)(mod.exports, req, mod, "dispatcher.js", ".");
   const Grants = Object.values(mod.exports).find((v) => typeof v === "function" && /kind="explicit"/.test(String(v)));
   const rank = Object.values(mod.exports).find((v) => v && typeof v === "object" && v.read === 0 && v.click === 1 && v.full === 2);
   return { dispatch: globalThis.__cdbT326.dispatch, Grants, rank };
@@ -487,7 +518,8 @@ if (bundle && disp && disp.fn) {
   D0 = loadDispatcher({ app: { getName: () => "Claude" }, BrowserWindow: { getFocusedWindow: () => null }, screen: {} });
   console.log("\n[E] __cdbCuWithScreenGrant against upstream's own local rule");
   ok(typeof D0.dispatch === "function" && typeof D0.Grants === "function" && !!D0.rank, "dispatcher, explicit grant class and tier order loaded from the bundle");
-  const yeHead = /function ([\w$]+)\(([\w$]+),([\w$]+)\)\{if\(([\w$]+)\.([\w$]+)!==\4\.([\w$]+)\|\|\2\.some\(\(?([\w$]+)=>\7\.bundleId==="com\.anthropic\.cu\.screen"\)\)?\)return \2;let [\w$]+=new ([\w$]+)\.([\w$]+)\(\2,\3\)\.explicitGrants;/;
+  // v6.28899.2: a third param (holdRemoteDesktops) passed on to the grant class.
+  const yeHead = /function ([\w$]+)\(([\w$]+),([\w$]+)(?:,[\w$]+)?\)\{if\(([\w$]+)\.([\w$]+)!==\4\.([\w$]+)\|\|\2\.some\(\(?([\w$]+)=>\7\.bundleId==="com\.anthropic\.cu\.screen"\)\)?\)return \2;let [\w$]+=new ([\w$]+)\.([\w$]+)\(\2,\3(?:,\{[\w$]+:[\w$]+\})?\)\.explicitGrants;/;
   const yp = partOf((b) => yeHead.test(b));
   ok(!!yp, "upstream's local rule found", yp && yp.name);
   rig0: {
@@ -524,6 +556,21 @@ if (bundle && disp && disp.fn) {
       const a = ours(apps.map((x) => ({ ...x })), den, D0.Grants, D0.rank, SCREEN);
       const b = upstream(apps.map((x) => ({ ...x })), den);
       ok(J(a) === J(b), `whole-screen backend, ${label}: same list as upstream's rule (Screen tier ${tierScreen(b) ?? "none"})`, J(a) + " vs " + J(b));
+    }
+    // The holdRemoteDesktops option reaches the grant class as upstream hands
+    // it (`new n.u(e,r,{holdRemoteDesktops:i})`): same constructor options on
+    // both sides, recorded through a subclass of upstream's own class.
+    {
+      const seenUp = [], seenOurs = [];
+      const recording = (seen) => class extends D0.Grants { constructor(a, b, o) { seen.push(o === undefined ? "none" : J(o)); super(a, b, o); } };
+      const upHold = new Function(...nsNames, "return " + src)(...nsNames.map((n) => (n === m[8] ? { [m[9]]: recording(seenUp), [rankAlias]: D0.rank } : kNs)));
+      const rd = [{ bundleId: "org.remmina.Remmina", displayName: "Remmina", grantedAt: t0, tier: "full" }];
+      for (const hold of [true, false, undefined]) {
+        seenUp.length = 0; seenOurs.length = 0;
+        const a = ours(rd.map((x) => ({ ...x })), [], recording(seenOurs), D0.rank, SCREEN, hold);
+        const b = upHold(rd.map((x) => ({ ...x })), [], hold);
+        ok(J(seenOurs) === J(seenUp) && seenUp.length === 1 && J(a) === J(b), `hold ${hold}: the grant class gets upstream's options and the list matches`, J(seenOurs) + " vs " + J(seenUp));
+      }
     }
     globalThis.__linuxExecutor = { capabilities: {} };
     const one = [{ bundleId: CALC, displayName: "Calculator", grantedAt: t0, tier: "full" }];

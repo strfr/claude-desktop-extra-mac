@@ -807,6 +807,23 @@
 .cdbx-jira-field .cdbx-area { width: 100%; box-sizing: border-box; font-family: monospace; }
 .cdbx-jira-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+.cdbx-fold-btn { display: inline-flex; align-items: center; gap: 5px; }
+.cdbx-fold-chev { width: 12px; height: 12px; flex-shrink: 0; transition: transform 140ms ease; }
+.cdbx-fold-btn[aria-expanded="true"] .cdbx-fold-chev { transform: rotate(180deg); }
+.cdbx-fold-body {
+  flex: 1 1 100%;
+  width: 100%;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.cdbx-fold-body[hidden] { display: none; }
+.cdbx-fold-body > .cdbx-jira-form { margin-top: 0; width: 100%; }
+
 
 .cdbx-input[disabled],
 .cdbx-select[disabled],
@@ -891,6 +908,7 @@
   border-radius: 10px;
 }
 .cdbx-models-card > .cdbx-row { border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
+.cdbx-models-card .cdbx-state { overflow-wrap: anywhere; }
 .cdbx-models-locked { opacity: 0.8; }
 .cdbx-models-list { margin: 0 8px; }
 .cdbx-models-add-provider { margin: 10px 0 4px; }
@@ -1051,3 +1069,219 @@
 .cdbx-cus-what { margin-top: 6px; }
 .cdbx-cus-what > summary { cursor: pointer; user-select: none; }
 .cdbx-cus-what > .cdbx-note { margin-top: 6px; }
+/* Custom Shortcuts panel (Settings -> Extra -> Custom Shortcuts). */
+.cdbx-sc-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.cdbx-sc-scope {
+  width: auto;
+  min-width: 92px;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.cdbx-sc-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 176px;
+  max-width: 240px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--cdbx-ink, CanvasText) 22%, transparent);
+  background: color-mix(in srgb, var(--cdbx-ink, CanvasText) 4%, var(--cdbx-surface, Canvas));
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+.cdbx-sc-pill:hover:not(.cdbx-sc-locked) {
+  border-color: color-mix(in srgb, var(--cdbx-ink, CanvasText) 38%, transparent);
+}
+.cdbx-sc-pill:focus-visible,
+.cdbx-sc-pill.cdbx-sc-recording {
+  border-color: var(--accent-brand, #c15f3c);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-brand, #c15f3c) 26%, transparent);
+}
+.cdbx-sc-pill.cdbx-sc-bad {
+  border-color: #e5484d;
+  box-shadow: 0 0 0 2px rgba(229, 72, 77, 0.22);
+}
+.cdbx-sc-pill.cdbx-sc-locked {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.cdbx-sc-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cdbx-sc-pill.cdbx-sc-unset .cdbx-sc-pill-text {
+  opacity: 0.68;
+  font-weight: 400;
+}
+.cdbx-sc-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cdbx-ink, CanvasText) 16%, transparent);
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.cdbx-sc-clear:hover {
+  background: color-mix(in srgb, var(--cdbx-ink, CanvasText) 28%, transparent);
+}
+.cdbx-sc-err {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #e5484d;
+}
+.cdbx-sc-warn {
+  margin-top: 6px;
+  font-size: 12px;
+  color: color-mix(in srgb, #e0a030 85%, currentColor);
+}
+.cdbx-sc-sess {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--cdbx-ink, CanvasText) 14%, transparent);
+  background: color-mix(in srgb, var(--cdbx-ink, CanvasText) 3%, transparent);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.cdbx-sc-cli {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+.cdbx-sc-cli-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.cdbx-sc-cli-row code {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--cdbx-ink, CanvasText) 8%, transparent);
+  overflow-wrap: anywhere;
+}
+.cdbx-sc-foot {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* --- settings modal search results --------------------------------------- *
+ * Appended inside upstream's SettingsNavSearch popover listbox so Extra
+ * settings, themes, shortcuts, models, deployment keys and feature flags are
+ * searchable alongside Anthropic's own settings. Uses only inherited colors
+ * and color-mix, matching the rest of this sheet in light and dark mode.
+ */
+.cdbx-sr-wrap {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+.cdbx-sr-wrap.cdbx-sr-solo {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.cdbx-sr-hdr {
+  padding: 4px 8px 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.cdbx-sr-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+.cdbx-sr-opt:hover,
+.cdbx-sr-opt[data-highlighted] {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.cdbx-sr-opt:focus-visible {
+  outline: 2px solid color-mix(in srgb, currentColor 38%, transparent);
+  outline-offset: -2px;
+}
+.cdbx-sr-opt.cdbx-sr-child {
+  padding-left: 34px;
+}
+.cdbx-sr-opt.cdbx-sr-more {
+  padding-left: 34px;
+  font-size: 12px;
+  opacity: 0.65;
+}
+.cdbx-sr-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.75;
+  margin-top: 1px;
+  font-size: 18px;
+}
+.cdbx-sr-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.cdbx-sr-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cdbx-sr-via {
+  font-size: 11px;
+  opacity: 0.62;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cdbx-sr-mark {
+  background: none;
+  color: hsl(var(--accent-brand, 15 63.1% 59.6%));
+  font-weight: 600;
+}

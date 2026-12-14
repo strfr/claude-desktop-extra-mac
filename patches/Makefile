@@ -106,14 +106,11 @@ community/add_feature_diff_views: \
 
 community/add_feature_diff_views_bridge: ../js/diff_views_bridge.js
 
-# Panel tabs: the main-process half embeds all four page modules via staticRead,
-# so a change to any of them has to rebuild the binary.
+# Panel tabs: the main-process half embeds the page script via staticRead,
+# so a change to either file has to rebuild the binary.
 community/add_feature_panel_tabs: \
   ../js/panel_tabs_main.js \
-  ../js/panel_tabs_layout.js \
-  ../js/panel_tabs_store.js \
-  ../js/panel_tabs_harvest.js \
-  ../js/panel_tabs_page.js
+  ../js/panel_tabs_upstream.js
 
 community/add_feature_panel_tabs_bridge: ../js/panel_tabs_bridge.js
 
@@ -139,11 +136,11 @@ community/add_feature_files_quick_open: \
 
 community/add_feature_files_quick_open_bridge: ../js/files_quick_open_bridge.js
 
-# Custom models: the main-process module embeds the Claude Code preload (the
-# CLI half) via staticRead, so a change to either has to rebuild the binary.
+# Custom models: the patch embeds the main-process module and the routing
+# gateway via staticRead, so a change to either has to rebuild the binary.
 community/add_feature_custom_models: \
   ../js/custom_models_main.js \
-  ../js/custom_models_preload.js
+  ../js/custom_models_gateway.js
 
 # Load large sessions in full: the main patch embeds the main-process module, the
 # worker patch embeds the helper it prepends to the heavy-work worker.
@@ -153,14 +150,15 @@ community/add_feature_transcript_limits_worker: ../js/transcript_limits_worker.j
 
 # Theme patch embeds the spinner-reshape installer (swaps the loading-star SVG
 # for the active theme's custom shape), the animated SVG backdrop scenes +
-# injector, and the bundled community + gaming + scene palette collections via
-# staticRead.
+# injector, and the bundled community + gaming + linux + scene
+# palette collections via staticRead.
 core/add_feature_custom_themes: \
   ../js/spinner_injector.js \
   ../js/backdrop_scenes.js \
   ../js/backdrop_injector.js \
   ../js/community_themes.json \
   ../js/gaming_themes.json \
+  ../js/linux_themes.json \
   ../js/scene_themes.json
 
 # Theme picker embeds its page + preload + backdrop scenes via staticRead.
@@ -173,11 +171,17 @@ community/add_feature_theme_picker: \
 # stylesheet; the bridge half embeds the preload snippet.
 core/add_feature_extra_settings: \
   ../js/sender_guard.js \
+  ../js/ollama_probe.js \
   ../js/extra_settings_main.js \
   ../js/extra_settings_page.js \
   ../js/extra_settings_page.css
 
 core/add_feature_extra_settings_bridge: ../js/extra_settings_bridge.js
+
+core/add_feature_about_extra: \
+  ../js/about_extra_main.js \
+  ../js/about_extra_page.js \
+  ../js/about_extra_page.css
 
 # The flag catalog the Extra settings page renders is parsed out of this file's
 # .jsonc template at runtime.
@@ -188,6 +192,20 @@ core/fix_profile_app_identity: ../js/profile_app_identity.js
 core/add_tool_path_resolver: ../js/tool_path.js
 
 linux/fix_open_external_tool_path: ../js/open_external_tool_path.js
+
+community/add_feature_github_alerts: \
+  ../js/github_alerts_main.js \
+  ../js/github_alerts_page.js \
+  ../js/github_alerts.css
+
+community/add_feature_sidebar_sessions: \
+  ../js/sidebar_sessions_main.js \
+  ../js/sidebar_sessions_page.js \
+  ../js/sidebar_sessions.css
+
+community/add_feature_custom_shortcuts: \
+  ../js/custom_shortcuts_main.js \
+  ../js/custom_shortcuts_page.js
 
 community/add_feature_jira_tracker: \
   ../js/jira_tracker_adf.js \

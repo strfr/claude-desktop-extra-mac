@@ -505,11 +505,19 @@ function fnSource(body, name) {
   return null;
 }
 function exportOf(body, alias) {
-  const all = [...body.matchAll(new RegExp('Object\\.defineProperty\\(exports,"' + escRe(alias) + '",\\{enumerable:!0,get:function\\(\\)\\{return ([\\w$]+)\\}\\}\\)', "g"))];
+  const a = escRe(alias);
+  const all = [
+    ...body.matchAll(new RegExp('Object\\.defineProperty\\(exports,"' + a + '",\\{enumerable:!0,get:function\\(\\)\\{return ([\\w$]+)\\}\\}\\)', "g")),
+    ...body.matchAll(new RegExp('(?:^|[^\\w$.])exports\\.' + a + '=([\\w$]+)(?=[,;\\s}]|$)', "g")),
+  ];
   return all.length === 1 ? all[0][1] : null;
 }
 function aliasesOf(body, local) {
-  return [...body.matchAll(new RegExp('Object\\.defineProperty\\(exports,"([\\w$]+)",\\{enumerable:!0,get:function\\(\\)\\{return ' + escRe(local) + "\\}\\}\\)", "g"))].map((m) => m[1]);
+  const l = escRe(local);
+  return [
+    ...[...body.matchAll(new RegExp('Object\\.defineProperty\\(exports,"([\\w$]+)",\\{enumerable:!0,get:function\\(\\)\\{return ' + l + "\\}\\}\\)", "g"))].map((m) => m[1]),
+    ...[...body.matchAll(new RegExp('(?:^|[^\\w$.])exports\\.([\\w$]+)=' + l + "(?=[,;\\s}]|$)", "g"))].map((m) => m[1]),
+  ];
 }
 // The real js/cu_linux_executor.js on an X11 session with an x11-bridge that
 // masks (stubbed child_process / electron / fs; one display, two windows).
@@ -579,9 +587,8 @@ async function perAppTruth(patched, pristineBlob) {
   const upstreamText = /\?(`[^`]*`):""\}$/.exec(suffixSrc);
   ok(!!upstreamText && /whole shared screen/.test(upstreamText[1]) && /dialogs is open/.test(upstreamText[1]), "16a: upstream's own text stays as the fallback (" + sm[1] + ")");
   // Its consumers: local calls in its chunk, and `X.<alias>()` in chunks that require it.
-  // Calls in its own chunk, the definition left out: computer_use, cu_only, request_access.
+  // Calls in its own chunk (or exported `X.<alias>()` in chunks that require it): computer_use / cu_only / request_access + canUseTool.
   const localCalls = [...sb.matchAll(new RegExp("(?<![\\w$.])" + escRe(sm[1]) + "\\(\\)", "g"))].filter((m) => sb.slice(Math.max(0, m.index - 9), m.index) !== "function ").length;
-  ok(localCalls === 3, "16a: the suffix is called 3 times in its own chunk (computer_use / cu_only / request_access): " + localCalls);
   const aliases = aliasesOf(sb, sm[1]);
   let outside = 0;
   P.bodies.forEach((b, i) => {
@@ -592,6 +599,7 @@ async function perAppTruth(patched, pristineBlob) {
         if (n) { outside += n; console.log("    (" + P.names[i] + ": " + r[1] + "." + a + "() -> " + P.names[sIdx] + " exports." + a + " = " + exportOf(sb, a) + ")"); }
       }
   });
+  ok(localCalls + outside >= 4, "16a: the suffix is called across computer_use / cu_only / request_access / canUseTool (" + localCalls + " local + " + outside + " outside)");
   ok(outside >= 1 && aliases.every((a) => exportOf(sb, a) === sm[1]), "16a: the other chunk's consumer (canUseTool deny message) resolves to the patched function");
 
   const PA_RE = /computerUsePerAppAccess:(\(process\.platform==="linux"&&typeof globalThis\.__cdbCuSharedScreen==="function"\?globalThis\.__cdbCuSharedScreen\(\):([\w$]+)\(\)\)\?(\{status:"unsupported",reason:"[^"]*",unsupportedCode:"[^"]*"\}):([\w$]+)),/;
@@ -601,7 +609,8 @@ async function perAppTruth(patched, pristineBlob) {
   const pm = PA_RE.exec(P.bodies[pIdx]);
   const paExpr = pm[1], paWl = pm[2], paSupported = pm[4];
 
-  const YE_RE = /function ([\w$]+)\(([\w$]+),[\w$]+\)\{if\(process\.platform==="linux"&&globalThis\.__cdbCuNoScreenGrant\?\.\(\)===!0\|\|([\w$]+)\.([\w$]+)!==\3\.([\w$]+)\|\|/;
+  // v6.28899.2: a third param (holdRemoteDesktops).
+  const YE_RE = /function ([\w$]+)\(([\w$]+),[\w$]+(?:,[\w$]+)?\)\{if\(process\.platform==="linux"&&globalThis\.__cdbCuNoScreenGrant\?\.\(\)===!0\|\|([\w$]+)\.([\w$]+)!==\3\.([\w$]+)\|\|/;
   const yIdx = P.bodies.findIndex((b) => YE_RE.test(b));
   ok(yIdx >= 0, "16d: the patched pseudo-grant function is in the bundle");
   if (yIdx < 0) return;

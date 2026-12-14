@@ -1,6 +1,6 @@
 # Jira tracker anchors (upstream 5.1231.2, re-checked on 5.11492.0)
 
-`patches/community/add_feature_jira_tracker.nim` and `js/jira_tracker_*.js` depend on the facts below. Minified names and offsets apply to the version named next to them (both Electron 45.2.1). Re-run the census after every upstream update. On 5.11492.0 (2026-11-13) every count matched 5.1231.2 except the informational C registry shape, and the Jira patch and its pristine-release test passed unchanged.
+`patches/community/add_feature_jira_tracker.nim` and `js/jira_tracker_*.js` depend on the facts below. Minified names and offsets apply to the version named next to them. Re-run the census after every upstream update. On **18.19841.1** (2026-12-03, Electron 45.4.1): 16 of 18 census lines matched (`B export key: 1`, `B accessor shape: 1`, `C export key: 1`, `C registry shape: 28`, `worktree setup call: 1`, `worktree flag: 1`, `unattended rule: 1`, `origin makes unattended: 1`, `trust check: 1`, `trust save: 1`, `renderer saveTrust: 1`, `route: 1`, `route navigation: 1`, `default mode: 1`, `Ctrl+Shift+J: 2`, `Navigation interface: 1`); `startSession` (`0` on old regex) now starts with `!e.sshConfig&&!e.wslConfig&&!e.remoteTarget&&at.i();`, and `person start` (`0` on old regex) now spreads `...n.firstMessageTextNotTyped===!0&&{textNotTyped:!0}` (`cai_shiny_book_go` toast also present in `ion-dist`). On 5.11492.0 (2026-11-13) every count matched 5.1231.2 except the informational C registry shape, and the Jira patch and its pristine-release test passed unchanged.
 
 ## Census
 
@@ -17,7 +17,7 @@ for name, pat in [
     ("B accessor shape", r'async function [\w$]+\(\)\{if\([\w$]+\)return [\w$]+;let\{claudeCodeSessionManager:[\w$]+\}=await '),
     ("C export key", r'onNativeViewAttached:\(\)=>[\w$]+'),
     ("C registry shape (any name)", r'function [\w$]+\([\w$]+\)\{return [\w$]+\.add\([\w$]+\),\(\)=>\{[\w$]+\.delete\([\w$]+\)\}\}'),
-    ("startSession", r'async startSession\([\w$]+,[\w$]+\)\{this\.normalizeStartOptionsAtIngress\('),
+    ("startSession", r'async startSession\([\w$]+,[\w$]+\)\{(?:let [^;{}]*;)?this\.normalizeStartOptionsAtIngress\('),
     ("worktree setup call", r'ensureSessionWorktree\(\{sessionId:[\w$]+,options:[\w$]+,'),
     ("worktree flag", r'let [\w$]+=[\w$]+\.useWorktree===!0&&![\w$]+\.[\w$]+\('),
     ("unattended rule", r'unattended:[\w$]+\?\.sideSessionAuthorized!==!0&&\('),
@@ -67,7 +67,9 @@ EOF
 
 5.11492.2 (re-checked 2026-11-13): the B and C anchors moved to `index.chunk-1pEy0mTq.js` at the same offsets and names as 5.11492.0 (`getClaudeCodeSessionManager:()=>DC` @2476207, `async function DC(){` @2476472, `onNativeViewAttached:()=>GHi` @4608570, `function GHi(e){` @4609293); the session manager class (`async startSession(`, `exports.claudeCodeSessionManager=`) is in `index.chunk-CNlrPrcI.js`. Every census count equals the 5.11492.0 column.
 
-`exports.claudeCodeSessionManager=` appears in exactly one chunk (5.1231.2, 5.11492.0 and 5.11492.2).
+6.28899.2 (re-checked 2026-11-21): B is `getClaudeCodeSessionManager:()=>Gy` (index.chunk-CMMDcOF6.js@1963537), C is `onNativeViewAttached:()=>hwa` (index.chunk-CMMDcOF6.js@4977416); the session manager class (`async startSession(` @2513572, `exports.claudeCodeSessionManager=` @2775054) is in `index.chunk-BQH78Xn7.js`. Census deltas against 5.11492.0: `startSession` still 1, but the method now opens with one statement ahead of the ingress call (`async startSession(e,i){let a=e.message===void 0?void 0:i?.startWait??...;this.normalizeStartOptionsAtIngress(e);`), so the census regex above allows one optional `let ...;` there; the two-argument signature the send flow calls (`manager.startSession(options, startOpts)`) is unchanged. `route navigation` 4 -> 3 (the fast-mode-credits notification click left the bundle; gate 4 only needs `getSessionRoute`, still 1). `C registry shape (any name)` 22 -> 26 (informational). Every other line is unchanged.
+
+`exports.claudeCodeSessionManager=` appears in exactly one chunk (5.1231.2, 5.11492.0, 5.11492.2 and 6.28899.2).
 
 ## Gates (spec section 8)
 
@@ -83,7 +85,10 @@ EOF
 
 ## Run-time anchors (remote claude.ai code, no build sees them)
 
-- Row model: `a[href="/artifacts"]`, else `a[href$="/artifacts"]`, inside `[data-testid="sidebar"]`; the row box is its closest `li`. When no such link exists, the sidebar button whose own label is "Scheduled", else "Artifacts"; with several hits, the one matching `button.w-full.shrink-0`. The live run on 2026-11-13 (5.1231.2) placed the row after "Scheduled", so this path is the one in use.
+- Code-tab gate (`onCodeTab()` in `js/jira_tracker_web_page.js`): reads the React fiber `frameMode` prop (`"code"` vs `"chat"` / `"cowork"`) on `[data-testid="sidebar"]` (walking up `.return` and across `.child` -> `.sibling`), falling back to `aside[data-code-list]`, then `window.location.pathname` (`/^\/(?:epitaxy|code)(?:\/|$)/` excluding `/code/artifact`). On non-Code tabs the sidebar row, Edit sidebar row and More menu item are never inserted (and removed on SPA navigation); `Ctrl+Shift+J` (`SHORTCUT_KEY`) still opens the Jira page from any tab.
+- Row model: `a[href="/artifacts"]`, else `a[href$="/artifacts"]`, inside `[data-testid="sidebar"]`; the row box is its closest `li`. When no such link exists, the sidebar button whose own label is `"Scheduled"`, else `"Artifacts"`, else `"Customize"`, else `"On-call"`, else `"Meetings"` (matching `button.w-full.shrink-0` as a tie-break); if none of those are pinned, inserted right before `[data-testid="sidebar"] [data-nav-item="more"]` (or a `"More"` button), else after `"Search"` or `"New"` (stripping `<kbd>` and `[data-cds="Badge"]`).
+- Edit sidebar dialog: `[role="group"][aria-label="Choose which items appear in your sidebar."]` (fallback: `[role="dialog"]` whose heading is `"Edit sidebar"` containing a `[role="group"]` with checkboxes). Clones a checked non-disabled row, strips `id`/`for`/`aria-labelledby`/`aria-describedby`/`disabled`/`data-disabled`/`aria-disabled`/`name`, updates only the label container outside `[role="checkbox"]` / `input[type="checkbox"]` so the checkmark SVG is untouched, and toggles `sidebarPinned` in `cdb-jira-state.json`.
+- More flyout menu: `[role="menu"]` containing a `[role="menuitem"]` labelled `"Edit sidebar"` (trailing ellipsis stripped). When `sidebarPinned === false` on the Code tab, clones a sibling `[role="menuitem"]` (stripping `[data-cds="Badge"]` and extra SVGs) before `[role="separator"]` (or before `"Edit sidebar"`).
 - Theme: the page copies claude.ai's computed `--cds-*` variables and the page background on open, on focus, on `nativeTheme` "updated" and every 1 s while open (custom themes and claude.ai's appearance switch change CSS with no event).
 - Sidebar edge: around the row model, the first of `[data-testid="sidebar"]`, `nav`, `.df-hub-rail`, `.dframe-nav-scroll`.
 - Main window's claude.ai view (`mainView()` in js/jira_tracker_main.js): a child `WebContentsView` of a `BrowserWindow` contentView whose webContents is not the window's own, whose URL passes the shared sender guard's origin allowlist and is not the 3P setup page. The structural rule excludes popouts (no claude.ai child view, see the probe log below) and a window's own webContents; it does not exclude artifact popups, which only the origin allowlist keeps out. The 3P setup window is excluded by its URL.

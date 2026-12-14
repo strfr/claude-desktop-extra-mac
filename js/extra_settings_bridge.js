@@ -45,6 +45,42 @@
     themesList: function () {
       return ipcRenderer.invoke("cdb-extra:themes-list");
     },
+    transparentChatComposerRead: function () {
+      return ipcRenderer.invoke("cdb-chat-composer:read");
+    },
+    transparentChatComposerSet: function (enabled) {
+      return ipcRenderer.invoke("cdb-chat-composer:set", enabled === true);
+    },
+    frostedReplyFieldRead: function () {
+      return ipcRenderer.invoke("cdb-reply-field:read");
+    },
+    frostedReplyFieldSet: function (enabled) {
+      return ipcRenderer.invoke("cdb-reply-field:set", enabled === true);
+    },
+    githubAlertsRead: function () {
+      return ipcRenderer.invoke("cdb-github-alerts:read");
+    },
+    githubAlertsSet: function (enabled) {
+      return ipcRenderer.invoke("cdb-github-alerts:set", enabled === true);
+    },
+    sidebarSessionsRead: function () {
+      return ipcRenderer.invoke("cdb-sidebar-sessions:read");
+    },
+    sidebarSessionsSet: function (enabled) {
+      return ipcRenderer.invoke("cdb-sidebar-sessions:set", enabled === true);
+    },
+    sidebarSessionsPinnedRead: function () {
+      return ipcRenderer.invoke("cdb-sidebar-sessions:pinned-read");
+    },
+    sidebarSessionsPinnedSet: function (pinned) {
+      return ipcRenderer.invoke("cdb-sidebar-sessions:pinned-set", pinned === true);
+    },
+    githubAlertIconsRead: function () {
+      return ipcRenderer.invoke("cdb-alert-icons:read");
+    },
+    githubAlertIconsSet: function (enabled) {
+      return ipcRenderer.invoke("cdb-alert-icons:set", enabled === true);
+    },
     themesActive: function () {
       return ipcRenderer.invoke("cdb-themes:active");
     },
@@ -100,6 +136,24 @@
     pickerSet: function (enabled) {
       return ipcRenderer.invoke("cdb-picker:set", enabled === true);
     },
+    customShortcutsRead: function () {
+      return ipcRenderer.invoke("cdb-shortcuts:pref-read");
+    },
+    customShortcutsSet: function (enabled) {
+      return ipcRenderer.invoke("cdb-shortcuts:pref-set", enabled === true);
+    },
+    customShortcutsBind: function (actionId, accelerator) {
+      return ipcRenderer.invoke("cdb-shortcuts:bind", String(actionId || ""), String(accelerator || ""));
+    },
+    customShortcutsScope: function (actionId, scope) {
+      return ipcRenderer.invoke("cdb-shortcuts:scope", String(actionId || ""), String(scope || ""));
+    },
+    customShortcutsReset: function () {
+      return ipcRenderer.invoke("cdb-shortcuts:reset");
+    },
+    customShortcutsRecording: function (active) {
+      return ipcRenderer.invoke("cdb-shortcuts:recording", active === true);
+    },
 
     // Always use the white tray icon. Both channels are the settings patch's
     // own; the tray patch (patches/linux/fix_tray_icon_theme.nim) only reads the
@@ -128,6 +182,12 @@
     autoFixAuthorSet: function (entries) {
       return ipcRenderer.invoke("cdb-autofix-author:set", Array.isArray(entries) ? entries.slice(0, 51) : null);
     },
+    codeInstructionsRead: function () {
+      return ipcRenderer.invoke("cdb-code-instructions:read");
+    },
+    codeInstructionsSet: function (text) {
+      return ipcRenderer.invoke("cdb-code-instructions:set", typeof text === "string" ? text.slice(0, 500001) : null);
+    },
 
     autoArchiveGraceRead: function (sessionId) { return sessionId === undefined ? ipcRenderer.invoke("cdb-archive-grace:read") : ipcRenderer.invoke("cdb-archive-grace:read", sessionId); },
     autoArchiveGraceSet: function (minutes) { return ipcRenderer.invoke("cdb-archive-grace:set", minutes); },
@@ -154,6 +214,12 @@
     },
     jiraBounds: function (rect) {
       return ipcRenderer.invoke("cdb-jira:bounds", jiraRect(rect));
+    },
+    jiraSidebarRead: function () {
+      return ipcRenderer.invoke("cdb-jira:sidebar-read");
+    },
+    jiraSidebarSet: function (pinned) {
+      return ipcRenderer.invoke("cdb-jira:sidebar-set", pinned === true);
     },
     jiraPrefRead: function () {
       return ipcRenderer.invoke("cdb-jira-pref:read");
@@ -218,7 +284,7 @@
       return ipcRenderer.invoke("cdb-diff:pref-set", enabled === true);
     },
 
-    // Panel tabs (the Code tab's side-panel tab strip). BOTH channels are owned
+    // Panel tabs (upstream's tabbed side panel on the Code tab). BOTH channels are owned
     // by patches/add_feature_panel_tabs.nim, not by the settings patch - the same
     // cross-patch arrangement as diffViewsRead/Set above. set() takes a plain
     // boolean and the main side re-validates the type.
@@ -274,10 +340,13 @@
     customModelsProviderSet: function (provider) {
       return ipcRenderer.invoke("cdb-cm:provider-set", provider && typeof provider === "object" ? {
         id: String(provider.id || ""), baseUrl: String(provider.baseUrl || ""), apiKey: String(provider.apiKey || ""),
+        // "This endpoint needs no API key": only the boolean true counts.
+        noKey: provider.noKey === true,
         preset: String(provider.preset || ""), modelsUrl: String(provider.modelsUrl || ""),
         effort: Array.isArray(provider.effort) ? provider.effort.map(String) : undefined,
         // Absent stays absent: the main process keeps the stored values then.
         userAgent: typeof provider.userAgent === "string" ? provider.userAgent : undefined,
+        sessionHeader: typeof provider.sessionHeader === "string" ? provider.sessionHeader : undefined,
         stripBillingHeader: typeof provider.stripBillingHeader === "boolean" ? provider.stripBillingHeader : undefined
       } : {});
     },
@@ -316,6 +385,8 @@
     customModelsModelDelete: function (providerId, modelId) {
       return ipcRenderer.invoke("cdb-cm:model-delete", String(providerId || ""), String(modelId || ""));
     },
+    // The answer passes through whole: its ollama field ({context, gpuPercent,
+    // window}, issue #377) is what the card's context line is built from.
     customModelsTest: function (id) {
       return ipcRenderer.invoke("cdb-cm:provider-test", String(id || ""));
     },
@@ -426,6 +497,12 @@
     },
     deploySaveRaw: function (text) {
       return ipcRenderer.invoke("cdb-deploy:save-raw", String(text));
+    },
+    // The Ollama line under "Gateway base URL" (issue #377). Deliberately takes
+    // no argument: the main side reads the address from the stored
+    // configuration and only ever asks a gateway on this machine.
+    deployOllama: function () {
+      return ipcRenderer.invoke("cdb-deploy:ollama");
     },
 
     // Computer Use on a background display (issue #300). The key lives in our

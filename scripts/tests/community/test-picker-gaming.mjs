@@ -23,9 +23,10 @@ const KEEP = argv.includes("--keep");
 const PNG = argv.includes("--png") ? resolve(argv[argv.indexOf("--png") + 1]) : null;
 
 const V = (bg, fg, ac) => ({ "--bg-000": bg, "--bg-100": bg, "--text-000": fg, "--accent-brand": ac });
-// One gaming theme from EVERY source tier, plus one non-gaming theme per tier.
+// Entries spanning every source tier and category (custom, linux, gaming, common).
 const ENTRIES = [
   { name: "mine", displayName: "Mine", source: "custom", category: "", light: V("0 0% 100%", "0 0% 10%", "20 90% 50%"), dark: V("0 0% 8%", "0 0% 96%", "20 90% 60%") },
+  { name: "arch-linux", displayName: "Arch Linux", source: "builtin", category: "linux", light: V("214 41% 96%", "212 29% 10%", "204 89% 38%"), dark: V("212 29% 9%", "212 43% 93%", "202 79% 57%") },
   { name: "my-arcade", displayName: "My Arcade", source: "custom", category: "gaming", light: V("0 0% 98%", "0 0% 10%", "300 90% 50%"), dark: V("0 0% 6%", "0 0% 96%", "300 90% 60%") },
   { name: "playstation", displayName: "PlayStation", source: "builtin", category: "gaming", light: V("0 0% 96%", "220 10% 12%", "220 60% 45%"), dark: V("220 8% 12%", "220 12% 92%", "220 70% 60%") },
   { name: "mario", displayName: "Mario", source: "builtin", category: "gaming", light: V("204 100% 96%", "222 66% 13%", "1 79% 49%"), dark: V("20 36% 11%", "40 60% 96%", "6 90% 44%") },
@@ -64,21 +65,26 @@ function names(gridId) {
 }
 function check() {
   var order = [].slice.call(document.querySelectorAll("main > section")).map(function (s) { return s.id; });
-  ok(order.join(" ") === "sec-stock sec-custom sec-gaming sec-common",
-     "Gaming sits between Your themes and Common", order.join(" "));
+  ok(order.join(" ") === "sec-stock sec-custom sec-linux sec-gaming sec-common",
+     "Sections run Stock, Your themes, Linux, Gaming, then Common", order.join(" "));
+  ok(names("grid-linux") === "arch-linux", "category=linux lands in Linux", names("grid-linux"));
   ok(names("grid-gaming") === "my-arcade,playstation,mario,retro-crt",
      "every category=gaming theme lands in Gaming whatever its source", names("grid-gaming"));
   ok(names("grid-custom") === "mine", "a non-gaming custom theme stays in Your themes", names("grid-custom"));
   ok(names("grid-common") === "nord,dracula-ish",
      "the non-gaming built-in and community palettes share Common", names("grid-common"));
+  ok($("count-linux").textContent === "1", "the Linux badge counts 1", $("count-linux").textContent);
   ok($("count-gaming").textContent === "4", "the Gaming badge counts 4", $("count-gaming").textContent);
   var sec = $("sec-gaming");
   ok(!sec.hidden, "the Gaming section is visible");
-  ok(sec.querySelector(".eyebrow").textContent.indexOf("Gaming") === 0, "it has its own heading",
+  ok(sec.querySelector(".eyebrow").textContent.indexOf("Gaming") === 0 &&
+     sec.querySelector(".eyebrow").textContent.indexOf("Shows") < 0, "Gaming uses its clean Gaming heading",
      sec.querySelector(".eyebrow").textContent.trim());
+  ok($("sec-linux").querySelector(".eyebrow").textContent.indexOf("Linux") === 0, "Linux has its own heading");
   var cs = getComputedStyle(sec);
-  ok(cs.borderTopStyle === "solid" && parseFloat(cs.borderTopWidth) >= 1,
-     "it carries the horizontal divider that sets it apart",
+  ok(cs.borderTopStyle === "solid" && parseFloat(cs.borderTopWidth) >= 1 &&
+     getComputedStyle($("sec-linux")).borderTopStyle === "solid",
+     "split sections carry the horizontal divider that sets them apart",
      cs.borderTopWidth + " " + cs.borderTopStyle + " " + cs.borderTopColor);
   ok(getComputedStyle($("sec-common")).borderTopStyle === "none",
      "no stray divider on the other sections");
@@ -88,6 +94,10 @@ function check() {
      "the active theme is still marked in its new section", pressed.join(","));
 
   var s = $("search");
+  s.value = "linux"; s.dispatchEvent(new Event("input"));
+  ok($("count-linux").textContent === "1" && $("sec-gaming").hidden && $("sec-common").hidden,
+     'filtering by "linux" leaves only the Linux section',
+     "linux=" + $("count-linux").textContent);
   s.value = "gaming"; s.dispatchEvent(new Event("input"));
   ok($("count-gaming").textContent === "4" && $("sec-common").hidden && $("sec-custom").hidden,
      'filtering by "gaming" leaves only the Gaming section',
@@ -95,8 +105,8 @@ function check() {
   s.value = "nord"; s.dispatchEvent(new Event("input"));
   ok($("sec-gaming").hidden && !$("sec-common").hidden, "an unrelated filter hides Gaming again");
   s.value = ""; s.dispatchEvent(new Event("input"));
-  ok($("count-gaming").textContent === "4" && !$("sec-gaming").hidden,
-     "clearing the filter brings Gaming back");
+  ok($("count-gaming").textContent === "4" && !$("sec-gaming").hidden && !$("sec-linux").hidden,
+     "clearing the filter brings all sections back");
   ok($("tally").textContent === "${ENTRIES.length} palettes", "the tally still counts every palette",
      $("tally").textContent);
   var footer = document.querySelector("footer").textContent;

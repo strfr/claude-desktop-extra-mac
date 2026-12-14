@@ -43,7 +43,9 @@
   }
   var THEME_JS = "(function(){var d=document.documentElement,c=getComputedStyle(d),b=document.body?getComputedStyle(document.body):c,v={},n=0;" +
     "for(var i=0;i<c.length&&n<4000;i++){var k=c[i];if(k.indexOf('--cds-')===0){v[k]=c.getPropertyValue(k).trim();n++;}}" +
-    "return{vars:v,scheme:c.colorScheme||'',font:b.fontFamily||'',bg:b.backgroundColor||'',fg:b.color||''};})()";
+    "var df=document.querySelector('.dframe-root'),ci=document.querySelector('.dframe-content-inner');" +
+    "var st=!!(ci&&d.hasAttribute('data-cdb-jira-open')&&((df&&df.hasAttribute('data-engine-backdrop-on'))||/^(transparent|rgba\\([^)]*,\\s*0\\))$/i.test(b.backgroundColor||'')));" +
+    "return{vars:v,scheme:c.colorScheme||'',font:b.fontFamily||'',bg:b.backgroundColor||'',fg:b.color||'',seeThrough:st};})()";
   var THEME_BAD = /url\(|expression\(|[;{}\\<>]/i, THEME_NAME = /^--cds-[A-Za-z0-9_-]{1,120}$/, THEME_MAX_NAMES = 2000, THEME_MAX_BYTES = 131072;
   var themePushed = { id: -1, hash: "" }, themeCapLogged = false;
   function themeValue(v) { return typeof v === "string" && v.length <= 200 && !THEME_BAD.test(v) ? v : null; }
@@ -57,6 +59,7 @@
       out.vars[k] = v; n++; size += k.length + v.length + 6;
     });
     ["scheme", "font", "bg", "fg"].forEach(function (k) { var v = themeValue(raw[k]); out[k] = v === null ? "" : v; });
+    if (raw.seeThrough === true) out.seeThrough = true;
     if (capped && !themeCapLogged) { themeCapLogged = true; log("theme: capped at " + n + " values"); }
     return out;
   }
@@ -154,7 +157,10 @@
   function notify(text) {
     try { if (_e.Notification && _e.Notification.isSupported()) new _e.Notification({ title: "Jira", body: text }).show(); } catch (e) {}
   }
-  var ROW_CSS = '[data-testid="sidebar"] .cdb-jira-row-active{background:var(--cds-fill-ghost-hover,rgba(127,127,127,.14));color:var(--cds-text-primary,currentColor)}';
+  var ROW_CSS = '[data-testid="sidebar"] [data-cdb-jira-row].cdb-jira-row-active,[data-testid="sidebar"] [data-cdb-jira-row]:not([data-row]) .cdb-jira-row-active{background:var(--df-selected,var(--cds-fill-ghost-selected,var(--cds-fill-ghost-hover,rgba(127,127,127,.14))));color:var(--cds-text-primary,currentColor)}' +
+    'html[data-cdb-jira-open] [data-testid="sidebar"] :is([data-selected],[aria-current="page"]):not([data-cdb-jira-row]):not([data-cdb-jira-row] *):not(:hover){background-color:transparent!important;background-image:none!important;box-shadow:none!important;border-color:transparent!important}' +
+    'html[data-cdb-jira-open] [data-testid="sidebar"] .hit-row[data-selected]:not([data-cdb-jira-row]):not([data-cdb-jira-row] *)::after{display:none!important}' +
+    'html[data-cdb-jira-open] .dframe-content-inner,html[data-cdb-jira-open] .dframe-content-inner *{visibility:hidden!important}';
   var rowCss = new WeakMap();
   function dropRowCss(wc) {
     var old = rowCss.get(wc);
@@ -424,7 +430,13 @@
   var CLAUDE = {
     "cdb-jira:open": function (ev, rect) { return openFor(ev.sender, rect); },
     "cdb-jira:close": function () { return view.close("web"); },
-    "cdb-jira:bounds": function (ev, rect) { return view.bounds(ev.sender, rect); }
+    "cdb-jira:bounds": function (ev, rect) { return view.bounds(ev.sender, rect); },
+    "cdb-jira:sidebar-read": function () { return { ok: true, pinned: store.state().sidebarPinned }; },
+    "cdb-jira:sidebar-set": function (ev, pinned) {
+      if (typeof pinned !== "boolean") return bad("sidebar state");
+      var r = store.stateWrite({ sidebarPinned: pinned });
+      return r.ok ? { ok: true, pinned: pinned } : r;
+    }
   };
   var PREF = {
     "cdb-jira-pref:read": function () { return prefView(); },
@@ -617,6 +629,7 @@
     wc.on("did-navigate-in-page", function (_e2, url, isMainFrame) {
       if (isMainFrame !== false) noteRoute(wc, url);
       if (isMainFrame !== false && view.claudeContents() === wc && pathOf(url) !== openedPath) view.close("navigate");
+      if (isMainFrame !== false && enabled() && mainView(wc)) webCall(wc, "window.__cdbJiraWeb&&window.__cdbJiraWeb.refresh()");
     });
     wc.on("before-input-event", function (ev, input) { if (!view.isTracker(wc)) onKey(wc, ev, input); });
   });

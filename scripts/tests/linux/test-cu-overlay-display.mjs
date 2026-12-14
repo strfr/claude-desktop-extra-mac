@@ -394,7 +394,7 @@ const GLOW_SET_RE = /function ([\w$]+)\(([\w$]+)\)\{([\w$]+)=\2\?\?null,(?:proce
 const TEACH_SET_RE = /function ([\w$]+)\(([\w$]+)\)\{([\w$]+)=\2\?\?null;let ([\w$]+)=([\w$]+)\(\);\4&&\4\.setBounds\(([\w$]+)\(\)\.workArea\)\}/;
 const GLOW_RE = /function ([\w$]+)\(([\w$]+)\)\{if\(!([\w$]+)\)return Promise\.resolve\(\);([\w$]+)&&=\(clearTimeout\(\4\),null\);let [\w$]+=\+\+[\w$]+;([\w$]+)\(!0\);/;
 // 10e (test-cu-wl-glow.mjs) puts the Wayland overlay's takeover in front.
-const GLOW_PATCHED_RE = /function ([\w$]+)\(([\w$]+)\)\{(?:if\(process\.platform==="linux"&&globalThis\.__cdbCuWlGlow\?\.show\?\.\(\2,[\w$]+,[\w$]+\)===!0\)return Promise\.resolve\(\);)?if\(!([\w$]+)\|\|process\.platform==="linux"&&globalThis\.__cdbCuGlowOff\?\.\(\)===!0\)return Promise\.resolve\(\);([\w$]+)&&=\(clearTimeout\(\4\),null\);let [\w$]+=\+\+[\w$]+;([\w$]+)\(!0\);/;
+const GLOW_PATCHED_RE = /function ([\w$]+)\(([\w$]+)\)\{(?:if\(process\.platform==="linux"&&globalThis\.__cdbCuWlGlow\?\.show\?\.\(\2,[\w$]+,[\w$]+,\(\)=>\{let [^;{}]+;return [\w$]+\}\)===!0\)return Promise\.resolve\(\);)?if\(!([\w$]+)\|\|process\.platform==="linux"&&globalThis\.__cdbCuGlowOff\?\.\(\)===!0\)return Promise\.resolve\(\);([\w$]+)&&=\(clearTimeout\(\4\),null\);let [\w$]+=\+\+[\w$]+;([\w$]+)\(!0\);/;
 // Sub-patch 10d: upstream's drawn-pointer factory, and our assignment in
 // front of it (captures: factory, wrapper).
 const DP_FACTORY_RE = /(?<![\w$.])function ([\w$]+)\(([\w$]+)\)\{return\{glideTo:([\w$]+)\(0,\(\(([\w$]+),([\w$]+)\)=>\{let [\w$]+=\2\(\5\);/;
@@ -403,8 +403,6 @@ const DP_PATCHED_RE = /process\.platform==="linux"&&\(globalThis\.__cdbCuDrawnPo
 const SITES = [
   ["10b1 glow display switch", /function ([\w$]+)\(([\w$]+),([\w$]+)\)\{\2===[\w$]+\.currentHolder&&([\w$]+)\(\3\)\}/, new RegExp("function ([\\w$]+)\\(([\\w$]+),([\\w$]+)\\)\\{\\2===[\\w$]+\\.currentHolder&&([\\w$]+)\\(" + D + "\\3\\)\\)\\}")],
   ["10b2 glow display at lock", /let ([\w$]+)=([\w$]+)\(([\w$]+)\);\1===void 0&&!([\w$]+)\.isDestroyed\(\)&&\(\1=[\w$]+\.screen\.getDisplayMatching\(\4\.getBounds\(\)\)\.id\),([\w$]+)\(\1\),/, new RegExp("let ([\\w$]+)=" + D + "([\\w$]+)\\(([\\w$]+)\\)\\);\\1===void 0&&!([\\w$]+)\\.isDestroyed\\(\\)&&\\(\\1=[\\w$]+\\.screen\\.getDisplayMatching\\(\\4\\.getBounds\\(\\)\\)\\.id\\),([\\w$]+)\\(\\1\\),")],
-  ["10b3 teach display at teach start", /let ([\w$]+)=[\w$]+\.getSession\([\w$]+\)\?\.cuSelectedDisplayId;\1===void 0&&/, new RegExp("let ([\\w$]+)=" + D + "[\\w$]+\\.getSession\\([\\w$]+\\)\\?\\.cuSelectedDisplayId\\);\\1===void 0&&")],
-  ["10b4 teach display switch", /\.on\(["`]cuSelectedDisplayChanged["`],\(\(\{sessionId:([\w$]+),displayId:([\w$]+)\}\)=>\{\1===[\w$]+&&[\w$]+\(\2\)\}\)\)/, new RegExp("\\.on\\([\"`]cuSelectedDisplayChanged[\"`],\\(\\(\\{sessionId:([\\w$]+),displayId:([\\w$]+)\\}\\)=>\\{\\1===[\\w$]+&&[\\w$]+\\(" + D + "\\2\\)\\)\\}\\)\\)")],
   ["10b5 target label display", /function ([\w$]+)\(([\w$]+)\)\{if\(\2\.mode===["`]app["`]\)return \2\.displayName;let [\w$]+=[\w$]+\(\2\.displayId\?\?null\);/, new RegExp("function ([\\w$]+)\\(([\\w$]+)\\)\\{if\\(\\2\\.mode===[\"`]app[\"`]\\)return \\2\\.displayName;let [\\w$]+=[\\w$]+\\(" + D + "\\2\\.displayId\\?\\?null\\)\\);")],
 ];
 const SPLIT_RE = /\n\/\*__CDB_SPLIT__([^*\n]+?)__\*\/\n/;
@@ -446,23 +444,19 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
     console.log("\n[2] pristine anchors, apply, idempotency");
     check("resolver present once", countRe(blob, RESOLVER_RE), 1);
     check("glow setter present once", countRe(blob, GLOW_SET_RE), 1);
-    check("teach setter present once", countRe(blob, TEACH_SET_RE), 1);
     check("glow show present once", countRe(blob, GLOW_RE), 1);
     for (const [name, pre] of SITES) check(`${name}: pristine site once`, countRe(blob, pre), 1);
     const resolverSrc = (RESOLVER_RE.exec(blob) || [])[0] || "";
     const [, resolver, , scr] = RESOLVER_RE.exec(blob) || [];
     const [, glowSet, , , , glowGetBare, glowGetWrapped] = GLOW_SET_RE.exec(blob) || [];
     const glowGet = glowGetBare || glowGetWrapped;
-    const [, teachSet, , , , , teachGet] = TEACH_SET_RE.exec(blob) || [];
     const [, glowFn, , ct, , busyFn] = GLOW_RE.exec(blob) || [];
     const [, glowSwitch] = SITES[0][1].exec(blob) || [];
-    const [, labelFn] = SITES[4][1].exec(blob) || [];
-    // Every caller of the two setters is one of the entry sites (or the
-    // main-window fallback right after site 10b2 / 10b3).
+    const [, labelFn] = SITES[2][1].exec(blob) || [];
+    // Every caller of the glow setter is one of the entry sites.
     const callers = (n) => [...blob.matchAll(new RegExp("(?<![\\w$.])" + esc(n || "\u0000") + "\\(", "g"))].length - 1;
     check(`glow setter ${glowSet}() callers: the switch ${glowSwitch} and the lock handler`, callers(glowSet), 2);
-    check(`teach setter ${teachSet}() callers: teach start and teach switch`, callers(teachSet), 2);
-    check(`resolver ${resolver}() callers: glow getter, teach getter, label`, callers(resolver), 3);
+    check(`resolver ${resolver}() callers: glow getter and label`, callers(resolver), 2);
     check(`glow switch ${glowSwitch}() callers: two cuSelectedDisplayChanged registrations and the remote-tools callback`, callers(glowSwitch), 3);
     check(`${ct} is the CLICK_THROUGH_WINDOWS key`, countRe(blob, new RegExp("CLICK_THROUGH_WINDOWS:\\(\\)=>" + esc(ct || "\u0000") + "[,}]")), 1);
     const pristine = splitParts(blob);
@@ -486,11 +480,11 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
       check(`${name}: pristine shape gone`, countRe(patched, pre), 0);
     }
     check("patched glow show once", countRe(patched, GLOW_PATCHED_RE), 1);
-    check("translation expression 5 times", patched.split(DID).length - 1, 5);
+    check("translation expression 3 times", patched.split(DID).length - 1, 3);
     check("executor helper embedded once", patched.split("globalThis.__cdbCuElectronDisplayId=function(v){").length - 1, 1);
     const after = splitParts(patched);
     const pIdx = after.bodies.findIndex((b) => GLOW_PATCHED_RE.test(b));
-    check("all rewrites in the resolver's own chunk", after.names[pIdx] === pristine.names[rIdx] && after.bodies[pIdx].split(DID).length - 1 === 5, true);
+    check("all rewrites in the resolver's own chunk", after.names[pIdx] === pristine.names[rIdx] && after.bodies[pIdx].split(DID).length - 1 === 3, true);
     if (pIdx >= 0) {
       const f = path.join(scratch, after.names[pIdx]);
       writeFileSync(f, after.bodies[pIdx]);
@@ -515,7 +509,6 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
       check("bundle without 10c: refused as half-patched", r.status !== 0 && /half-patched input: .*missing: .*10c glow off/.test(r.out), true);
     }
     const movedCases = [
-      ["moved teach start", (b) => b.replace(/(let [\w$]+=[\w$]+\.getSession\([\w$]+\)\?\.)cuSelectedDisplayId(;)/, "$1cuDisplayId$2"), /\[FAIL\] 10b3 teach display at teach start: 0 matches, expected 1/],
       ["moved label", (b) => b.replace(/(return ([\w$]+)\.displayName;let [\w$]+=[\w$]+\()\2\.displayId\?\?null\)/, "$1$2.display??null)"), /\[FAIL\] 10b5 target label display: 0 matches, expected 1/],
       ["moved glow setter", (b) => b.replace(GLOW_SET_RE, (m) => m.replace(".bounds)", ".workArea)")), /\[FAIL\] 10b glow setter .*: 0 definitions, expected 1/],
       ["moved resolver", (b) => b.replace(RESOLVER_RE, (m) => m.replace(".find(", ".filter(")), /\[FAIL\] 10b overlay display resolver: 0 definitions, expected 1/],
@@ -593,14 +586,13 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
     }
 
     console.log("\n[4] the REAL upstream overlay code in vm");
-    // One vm per run: the setters, getters, resolver, glow switch, lock
-    // handler, teach controller and label from the given chunk; the free names
+    // One vm per run: the setter, getter, resolver, glow switch, lock
+    // handler and label from the given chunk; the free names
     // they touch (logger, window refs, other module state) come from a scope
     // object: functions we do not load are no-ops.
     const chunkOf = (b) => splitParts(b).bodies.find((x) => x.includes("function " + resolver + "(")) || "";
     const lockFn = (() => { const m = /function ([\w$]+)\([\w$]+,[\w$]+\)\{(?:if\(process\.platform==="linux"&&globalThis\.__cuKwinMode\)return;)?[\w$]+\.on\("cuLockChanged",/.exec(blob); return m && m[1]; })();
-    const teachCtl = (() => { const i = blob.indexOf('.on("teachModeChanged",'); const head = blob.lastIndexOf("function ", i); const m = /^function ([\w$]+)\(/.exec(blob.slice(head)); return m && m[1]; })();
-    check("lock handler and teach controller located", !!(lockFn && teachCtl), true);
+    check("lock handler located", !!lockFn, true);
     // Free names: anything not loaded and not a real global is a no-op that
     // absorbs property reads and calls (logger, IPC, other module state).
     const noop = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive || k === "then" ? undefined : noop), apply: () => undefined });
@@ -613,19 +605,18 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
       });
     }
     function world(chunk, screen, { resolverOverride } = {}) {
-      const names = [resolver, glowGet, glowSet, glowSwitch, lockFn, teachGet, teachSet, teachCtl, labelFn];
+      const names = [resolver, glowGet, glowSet, glowSwitch, lockFn, labelFn];
       const srcs = names.map((n) => (n === resolver && resolverOverride) ? resolverOverride : fnSource(chunk, n));
       if (srcs.some((x) => !x)) return null;
       const bounds = { glow: null };
       const lockListeners = [];
       const holderStore = { currentHolder: null, on(ev, fn) { if (ev === "cuLockChanged") lockListeners.push(fn); } };
-      const teachMgr = { handlers: {}, sessions: {}, on(ev, fn) { (this.handlers[ev] ||= []).push(fn); }, getSession(id) { return this.sessions[id]; }, emit(ev, a) { for (const f of this.handlers[ev] || []) f(a); } };
       const glowWin = { isDestroyed: () => false, setBounds(b) { bounds.glow = b; } };
       const holderVar = /===([\w$]+)\.currentHolder/.exec(fnSource(chunk, glowSwitch))[1];
       const glowWinVar = GLOW_SET_RE.exec(chunk)[4];
       const scope = scopeFor(new Set(names), { [scr]: { screen }, [holderVar]: holderStore, [glowWinVar]: glowWin, [glowFn]: () => Promise.resolve() });
       const api = new Function("__scope", "with(__scope){" + srcs.join("\n") + "\nreturn{" + names.map((n) => JSON.stringify(n) + ":" + n).join(",") + "}}")(scope);
-      return { api, bounds, lockListeners, holderStore, teachMgr, scope };
+      return { api, bounds, lockListeners, holderStore, scope };
     }
     function flows(chunk, displays, sel, mainWinX, opts) {
       const screen = makeScreen(displays);
@@ -642,12 +633,6 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
       // Glow switch to the selected display.
       w.holderStore.currentHolder = "s1";
       if (sel !== undefined) { w.api[glowSwitch]("s1", sel); out.glowSwitch = (screen.displays.find((d) => JSON.stringify(d.bounds) === JSON.stringify(w.bounds.glow)) || {}).label; }
-      // Teach: start (selected or main window), then switch.
-      w.api[teachCtl](w.teachMgr, mainWin);
-      w.teachMgr.sessions.s1 = { cuSelectedDisplayId: sel };
-      w.teachMgr.emit("teachModeChanged", { sessionId: "s1", active: true });
-      out.teachStart = w.api[teachGet]().label;
-      if (sel !== undefined) { w.teachMgr.emit("cuSelectedDisplayChanged", { sessionId: "s1", displayId: sel }); out.teachSwitch = w.api[teachGet]().label; }
       // Target label of a screenshot of display `sel`.
       if (sel !== undefined) out.label = w.api[labelFn]({ mode: "display", displayId: sel });
       return out;
@@ -656,23 +641,23 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
     const oldResolver = resolverSrc.replace(/^(function [\w$]+\(([\w$]+)\)\{)/, (m0, head, p) => head + `if(process.platform==="linux")${p}=null;`);
     const show = (o) => o ? JSON.stringify(o) : "null";
     // Host layout, selected = our index 2 (the ultrawide at 0,0).
-    const want2 = { glowLock: "C49RG9x", glowSwitch: "C49RG9x", teachStart: "C49RG9x", teachSwitch: "C49RG9x", label: "C49RG9x" };
+    const want2 = { glowLock: "C49RG9x", glowSwitch: "C49RG9x", label: "C49RG9x" };
     check("host, selected index 2: patched -> the ultrawide everywhere", show(flows(pChunk, HOST, 2, 7100)), JSON.stringify(want2));
     const pristineHost = flows(oChunk, HOST, 2, 7100);
     check("host, selected index 2: pristine upstream -> eDP-1 (index is no Electron id)", pristineHost && pristineHost.glowLock, "eDP-1");
     const oldHost = flows(oChunk, HOST, 2, 7100, { resolverOverride: oldResolver });
     check("host, selected index 2: old force-primary 10b -> eDP-1 (the reported bug)", oldHost && oldHost.glowLock, "eDP-1");
     // Host layout, nothing selected: the main window's display (real Electron id).
-    check("host, no selection, main window on DP-2: glow + teach on DP-2", show(flows(pChunk, HOST, undefined, 5200)), JSON.stringify({ glowLock: "DP-2", teachStart: "DP-2" }));
+    check("host, no selection, main window on DP-2: glow on DP-2", show(flows(pChunk, HOST, undefined, 5200)), JSON.stringify({ glowLock: "DP-2" }));
     // Misaligned EDID-less ids {1,4}, our indexes {0,1}.
-    const wantM = { glowLock: "DP-2", glowSwitch: "DP-2", teachStart: "DP-2", teachSwitch: "DP-2", label: "DP-2" };
+    const wantM = { glowLock: "DP-2", glowSwitch: "DP-2", label: "DP-2" };
     check("misaligned, selected index 1 (our DP-2): patched -> DP-2 everywhere", show(flows(pChunk, MISALIGNED, 1, 50)), JSON.stringify(wantM));
     const pm = flows(oChunk, MISALIGNED, 1, 50);
     check("misaligned, selected index 1: pristine -> HDMI-0 (Electron id 1 is another monitor)", pm && pm.glowLock, "HDMI-0");
-    check("misaligned, no selection, main window on DP-2 (Electron id 4): DP-2 via upstream's fallback", show(flows(pChunk, MISALIGNED, undefined, 2000)), JSON.stringify({ glowLock: "DP-2", teachStart: "DP-2" }));
-    check("misaligned, no selection, main window on HDMI-0 (Electron id 1): HDMI-0", show(flows(pChunk, MISALIGNED, undefined, 50)), JSON.stringify({ glowLock: "HDMI-0", teachStart: "HDMI-0" }));
+    check("misaligned, no selection, main window on DP-2 (Electron id 4): DP-2 via upstream's fallback", show(flows(pChunk, MISALIGNED, undefined, 2000)), JSON.stringify({ glowLock: "DP-2" }));
+    check("misaligned, no selection, main window on HDMI-0 (Electron id 1): HDMI-0", show(flows(pChunk, MISALIGNED, undefined, 50)), JSON.stringify({ glowLock: "HDMI-0" }));
     // EDID-less ids == indexes.
-    check("aligned ids == indexes, selected 1: Virtual-2 everywhere", show(flows(pChunk, ALIGNED, 1, 50)), JSON.stringify({ glowLock: "Virtual-2", glowSwitch: "Virtual-2", teachStart: "Virtual-2", teachSwitch: "Virtual-2", label: "Virtual-2" }));
+    check("aligned ids == indexes, selected 1: Virtual-2 everywhere", show(flows(pChunk, ALIGNED, 1, 50)), JSON.stringify({ glowLock: "Virtual-2", glowSwitch: "Virtual-2", label: "Virtual-2" }));
     // Helper missing or throwing: upstream unchanged.
     {
       const screen = makeScreen(HOST);
@@ -721,29 +706,39 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
       // to the end of the factory: our assignment runs inside it, as at module
       // load. Its free names come from the bundle itself.
       const dpChunk = splitParts(patched).bodies.find((b) => DP_PATCHED_RE.test(b)) || "";
-      const cfg = /var ([\w$]+)=\{baseMs:[\d.]+,perBitMs:[\d.]+,targetPx:[\d.]+,minMs:[\d.]+,maxMs:[\d.]+,curve:/.exec(dpChunk);
+      // v6.28899.2 dropped maxMs (and the planner's clamp), and the activation
+      // takes a third argument: whether somebody is at the computer (glides only then).
+      const cfg = /var ([\w$]+)=\{baseMs:[\d.]+,perBitMs:[\d.]+,targetPx:[\d.]+,minMs:[\d.]+,(?:maxMs:[\d.]+,)?curve:/.exec(dpChunk);
       const [, facName, wrapName] = DP_PATCHED_RE.exec(dpChunk) || [];
       const facSrc = facName ? fnSource(dpChunk, facName) : null;
-      const slice = cfg && facSrc ? dpChunk.slice(cfg.index, dpChunk.indexOf(facSrc) + facSrc.length) : "";
+      const planM = /globalThis\.__cdbCuGlidePlan=\{plan:([\w$]+),/.exec(dpChunk);
+      const planEnd = planM && fnSource(dpChunk, planM[1]) ? dpChunk.indexOf(fnSource(dpChunk, planM[1])) + fnSource(dpChunk, planM[1]).length : -1;
+      const dpModM = /var [\w$]+=null,[\w$]+=!1,[\w$]+=\[\];function [\w$]+\([\w$]+\)\{if\(![\w$]+&&![\w$]+\)return!0;/.exec(dpChunk);
+      const facEnd = facSrc ? dpChunk.indexOf(facSrc) + facSrc.length : -1;
+      const slice = cfg && facSrc
+        ? (dpModM && planEnd > cfg.index && dpModM.index > planEnd
+            ? dpChunk.slice(cfg.index, planEnd) + "\n" + dpChunk.slice(dpModM.index, facEnd)
+            : dpChunk.slice(cfg.index, facEnd))
+        : "";
       check("drawn-pointer module located (config .. factory, with our assignment)", !!slice && DP_PATCHED_RE.test(slice), true);
       const name = (re) => (re.exec(slice) || [])[1];
       const clampN = name(/Math\.round\(([\w$]+)\([\w$]+\.baseMs\+/);
       const elbowN = name(/\{elbow:[\w$]+\}=([\w$]+)/);
-      const electronN = (/let [\w$]+=([\w$]+)\.screen\.getCursorScreenPoint\(\)/.exec(slice) || [])[1];
-      const motionN = name(/let [\w$]+=!([\w$]+)\(\)&&/);
+      const electronN = (/([\w$]+)\.screen\.getCursorScreenPoint\(\)/.exec(slice) || [])[1];
+      const motionN = name(/let [\w$]+=(?:[\w$]+&&)?!([\w$]+)\(\)&&/);
       const logN = name(/([\w$]+)\.warn\(["`]\[cu-glow\] drawing/);
       const nativeN = name(/try\{[\w$]+=([\w$]+)\(\)\?\.cuSetSystemPointerHidden/);
       const wrapSrc = fnSource(slice, wrapName) || "";
       const stateN = (/let [\w$]+=([\w$]+);try/.exec(wrapSrc) || [])[1];
-      const activateN = stateN && (new RegExp("function ([\\w$]+)\\(([\\w$]+),([\\w$]+)\\)\\{" + esc(stateN) + "=\\2,[\\w$]+\\(\\3\\)\\}").exec(slice) || [])[1];
+      const activateN = stateN && (new RegExp("function ([\\w$]+)\\(([\\w$]+),([\\w$]+)(?:,[\\w$]+){0,2}\\)\\{" + esc(stateN) + "=\\2,(?:[\\w$]+=[\\w$]+,)?(?:[\\w$]+!==[\\w$]+&&\\([\\s\\S]{0,120}?\\),)?[\\w$]+\\(\\3\\)\\}").exec(slice) || [])[1];
       const elbowSrc = elbowN && new RegExp("(?<![\\w$.])" + esc(elbowN) + "=\\{[^}]*elbow:\\{x:([\\d.]+),y:([\\d.]+)\\}").exec(dpChunk);
-      check("module free names derived from the bundle", [clampN, elbowN, electronN, motionN, logN, nativeN, stateN, activateN].every(Boolean) && !!elbowSrc, true);
+      check("module free names derived from the bundle", [elbowN, electronN, motionN, logN, nativeN, stateN, activateN].every(Boolean) && !!elbowSrc, true);
       // Load it; returns the glow show's arrow switch (NQa: the arrow on in a glow window).
       const loadDp = (screen, platform = "linux") => {
         delete globalThis.__cdbCuDrawnPointer;
-        const clampSrc = fnSource(dpChunk, clampN) || fnSource(blob, clampN);
-        const clamp = new Function(clampSrc + "\nreturn " + clampN + ";")();
-        return new Function("process", clampN, elbowN, electronN, motionN, logN, nativeN, slice + "\nreturn " + activateN + ";")(
+        const clampSrc = clampN && (fnSource(dpChunk, clampN) || fnSource(blob, clampN));
+        const clamp = clampN ? new Function(clampSrc + "\nreturn " + clampN + ";")() : null;
+        return new Function("process", clampN || "__cdbNoClamp", elbowN, electronN, motionN, logN, nativeN, slice + "\nreturn " + activateN + ";")(
           { platform }, clamp, { elbow: { x: +elbowSrc[1], y: +elbowSrc[2] } }, { screen }, () => false, { warn() {}, info() {}, debug() {}, error() {} }, () => null);
       };
       const glowWin = (bounds) => {
@@ -765,7 +760,7 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
         }
         return { x: px, y: py };
       };
-      const rig = ({ displays, session = "x11", desktop = "XFCE", target = null, glowBounds, arrow = true, kwin = false, cursor = { x: 10, y: 10 } }) => {
+      const rig = ({ displays, session = "x11", desktop = "XFCE", target = null, glowBounds, arrow = true, presence = true, kwin = false, cursor = { x: 10, y: 10 } }) => {
         let cur = { ...cursor };
         const bridge = (args) => {
           log.push("bridge " + args.join(" "));
@@ -780,7 +775,7 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
         const ex = globalThis.__linuxExecutor;
         const activate = loadDp(screen);
         const win = glowWin(glowBounds || displays[0].bounds);
-        if (arrow) activate(win, 0);
+        if (arrow) activate(win, 0, presence);
         const d = globalThis.__cdbCuDrawnPointer;
         for (const k of ["glideTo", "jumpTo", "press", "realPointerGoesTo"]) {
           const f = d[k];
@@ -834,6 +829,18 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
         const ring = lastAt(r.win, "cursor-press"), arrowAt = lastAt(r.win, "cursor");
         check("flag on: last press ring at the drag start of the last press (real pointer)", J(ring), J([40, 50]));
         check("flag on: arrow rests on the scroll target", J(arrowAt), J([90, 95]));
+      }
+      // Nobody at the computer (the activation's presence argument false):
+      // upstream's own glideTo jumps and answers 0, so the executor does not
+      // wait. js/cu_wl_glow.js mirrors this on the Wayland rows.
+      {
+        const r = rig({ displays: HOST, glowBounds: HOST[2].bounds, presence: false });
+        await r.ex.moveMouse(100, 200);
+        const t0 = performance.now();
+        const spt = await r.ex.showPointerTravel(300, 400, () => false);
+        check("presence false: showPointerTravel false at once (upstream's glideTo answers 0)", spt === false && performance.now() - t0 < 30, true);
+        check("presence false: the arrow is at the target at once", J(lastAt(r.win, "cursor")), J([300, 400]));
+        check("presence false: no glide tracks animated", r.win.scripts.some((js) => js.includes("cursor-tilt")), false);
       }
       // The drag-with-start press ring sits on the start (the real pointer was moved there first).
       {
@@ -988,11 +995,11 @@ if (!haveBin || !existsSync(path.join(BUILD_DIR, "index.js"))) {
     {
       const J = (x) => JSON.stringify(x);
       // (a) The element ids our hide style targets, in the REAL glow page.
-      const pageRe = /([\w$]+)=`<!doctype html>\\n<html>\\n<head>[\s\S]*?<\/html>`/;
+      const pageRe = /([\w$]+)=`<!doctype html>\\n<html>\\n<head>[^`]*?Claude is using your computer[^`]*?<\/html>`/;
       const pm = pageRe.exec(blob);
       const pageTpl = pm ? pm[0] : "";
       check("glow page template located (one cu-glow.html source)", countRe(blob, /<span id="badge-label">Claude is using your computer<\/span>/) === 1 && !!pm, true);
-      const arrowTplM = /,([\w$]+)=`\\n    <div id="cursor-press">[\s\S]*?`/.exec(blob);
+      const arrowTplM = /,([\w$]+)=`\\n\s*<div id="cursor-press">[\s\S]*?`/.exec(blob);
       for (const id of ["overlay", "badge", "cursor", "cursor-press", "cursor-ring", "cursor-bloom"]) {
         check(`real page has #${id}`, (pageTpl + (arrowTplM ? arrowTplM[0] : "")).includes(`id="${id}"`), true);
       }

@@ -71,7 +71,7 @@
         "namespaceKey": "isComputerUseEnabled"
       },
       "definitionShape": [
-        "^\\{if\\(process\\.platform===[\"`]linux[\"`]\\)return globalThis\\.__cdbCuHipaa=[\\w$]+,![\\w$]+\\(\\)&&[\\w$]+\\(\\);"
+        "^\\{if\\(process\\.platform===[\"`]linux[\"`]\\)return globalThis\\.__cdbCuHipaa=[\\w$]+,![\\w$]+\\(\\)&&[\\w$]+\\(\\)&&[\\w$]+\\(\\)&&![\\w$]+\\(\\);"
       ]
     }
   ],
@@ -113,11 +113,12 @@
     },
     {
       "predicate": "isWaylandSession",
-      "anchorRegex": "^mayCaptureOnTimer:\\(\\)=>process\\.platform!==[\"`]win32[\"`]&&![\\w$]+\\(\\)\\|\\|![\\w$]+\\(\\)$",
+      "anchorRegex": "^mayCaptureOnTimer:[\\w$]+$",
       "scope": "statement",
+      "via": "derived",
       "consumers": 1,
       "verdict": "upstream-ok",
-      "reason": "Computer Use live preview ([cu-live-preview]), mayCaptureOnTimer is new in v5.1231.0: with flag 284836866 on, upstream stops the timer-driven preview captures on a Wayland session (as on win32); flag off (the default) keeps the v4 timer captures. The preview still updates from every screenshot Claude takes (onScreenshotFrame in the CU tool wrapper, executor-agnostic), so on Wayland the flag only means fewer screenshot() calls into our bridges; nothing is refused, and X11 keeps the timer captures."
+      "reason": "Computer Use live preview ([cu-live-preview]) mayCaptureOnTimer, moved in v6.28899.2 from an inline arrow into a named helper (function(mode,t=!1){return process.platform===\"win32\"&&mode===\"display\"&&!t&&!flag(\"247924829\")?!1:process.platform!==\"win32\"&&!isWaylandSession()||!flag284836866()}); the new leading term is win32-only, the Linux logic is unchanged from v5: with flag 284836866 on, upstream stops the timer-driven preview captures on a Wayland session; flag off keeps them. The preview still updates from every screenshot Claude takes (onScreenshotFrame, executor-agnostic), so on Wayland the flag only means fewer screenshot() calls into our bridges; nothing is refused, X11 keeps the timer captures."
     },
     {
       "predicate": "isWaylandSession",
@@ -178,9 +179,25 @@
       "predicate": "isWaylandSession",
       "anchor": "supportsRawInput",
       "via": "PLATFORM_CAPABILITIES",
-      "consumers": 2,
+      "consumers": 5,
       "verdict": "intentional",
-      "reason": "CU tool definitions (Code/Cowork session server and the device-bridge tools) spread the static preset: on Linux both arms carry screenshotFiltering 'none' (Wayland upstream, X11 via fix_computer_use_linux sub-patch 2b); what each backend really filters is told by our consent text and prompt suffix, not by this preset."
+      "reason": "CU tool definitions (Code/Cowork session server and the device-bridge tools) spread the static preset: on Linux both arms carry screenshotFiltering 'none' (Wayland upstream, X11 via fix_computer_use_linux sub-patch 2b); what each backend really filters is told by our consent text and prompt suffix, not by this preset. v6.28899.2 adds two reads of PLATFORM_CAPABILITIES.platform in the device-bridge tool builder (the win32 app-names-list test and the win32 wording of the resolve-apps 'apps' description); v18.35363.2 adds a second appScoped-capable CU tool builder chunk; all read only .platform, 'linux' in every Linux preset."
+    },
+    {
+      "predicate": "isWaylandSession",
+      "anchor": "releasesFullControlOnce",
+      "via": "derived",
+      "consumers": 1,
+      "verdict": "upstream-ok",
+      "reason": "v18.35363.2 derived helper rt() = t.yyt.platform === 'win32' && nt() && t.Xft() (consumed in appScoped.releasesFullControlOnce): reads only PLATFORM_CAPABILITIES.platform === 'win32', so always false on Linux."
+    },
+    {
+      "predicate": "isWaylandSession",
+      "anchor": "adaptiveResolution",
+      "via": "derived",
+      "consumers": 1,
+      "verdict": "upstream-ok",
+      "reason": "v18.35363.2 derived helper rt() = t.yyt.platform === 'win32' && nt() && t.Xft() in the tools/list cache key lt(): reads only PLATFORM_CAPABILITIES.platform === 'win32', so always false on Linux."
     },
     {
       "predicate": "isWaylandSession",
@@ -263,7 +280,7 @@
     },
     {
       "predicate": "desktopEnvironment",
-      "anchor": "linux_keyring_unavailable",
+      "anchor": "nany3lFnlA",
       "consumers": 1,
       "verdict": "intentional",
       "reason": "Keyring name in the no-keyring notice text only."
@@ -277,10 +294,10 @@
     },
     {
       "predicate": "desktopEnvironment",
-      "anchor": "TrayIconLinux-Dark.png",
+      "anchorRegex": "\\{flavor:[\"`]png[\"`],safeIcon:[\\w$]+,theme:",
       "consumers": 1,
       "verdict": "intentional",
-      "reason": "Tray icon flavour: GNOME gets the dark glyph. Our 'Always use the white tray icon' switch (globalThis.__cdbTrayAlwaysWhite) overrides it only when ON; with the switch off upstream's GNOME rule applies, which is the intended default."
+      "reason": "Tray icon flavour: since v6.28899.2 the classifier is passed as a value (linuxFlavor) to the tray-icon filename picker, whose png arm gives GNOME the dark glyph. fix_tray_icon_theme puts our 'Always use the white tray icon' term (process.platform==='linux'&&globalThis.__cdbTrayAlwaysWhite?.()) in front of that arm; with the switch off upstream's GNOME rule applies, which is the intended default."
     },
     {
       "predicate": "desktopEnvironment",
@@ -296,6 +313,220 @@
       "verdict": "intentional",
       "reason": "GNOME-only (XDG_CURRENT_DESKTOP) suppression of upstream's bare-Alt-tap app-menu popup (flag 1550954491, gated by 1116624256) in the main-window before-input-event handler; window UX, not a Wayland or Computer Use path; flag left at the upstream default (template comment only).",
       "anchorRegex": "\\.onKey\\([\\w$]+\\)===[\"`]open[\"`]"
+    },
+    {
+      "predicate": "isWaylandSession",
+      "anchor": "3676943315",
+      "via": "derived",
+      "consumers": 1,
+      "verdict": "upstream-ok",
+      "reason": "Allowed-apps gate (new in v6.28899.2, function(){return!listReadable()||listHasEntry()&&isWaylandSession()}) read by upstream's Computer Use availability core (the function that also checks the Linux GrowthBook gate 3676943315). The list is server policy (GrowthBook 947159281): unreadable (not a list of strings) keeps CU off everywhere ('computer use stays off until it sends one'); with an entry, X11 enforces it per app (apps outside it are filtered from grants, always-allowed apps, the capture context and the app list, and maskFailClosed is forced), while a Wayland session turns CU off because the list cannot be enforced per app there. No entry (the default) changes nothing. Our Linux branch of isComputerUseEnabled is stricter than this gate: it turns CU off whenever the list is unreadable or has an entry, on X11 too (&&listReadable()&&!listHasEntry()), because our Linux tool-call path does not enforce the list per app; whenever this core refuses, our gate refuses as well. Server policy, like the managed key and the HIPAA gate."
+    },
+    {
+      "predicate": "isWaylandSession",
+      "anchor": "no_typing_here",
+      "via": "PLATFORM_CAPABILITIES",
+      "consumers": 1,
+      "verdict": "upstream-ok",
+      "reason": "New in v6.28899.2: the browser-preview hold that lets the person type into a tab Claude holds (sign-in) refuses with no_typing_here ('this computer cannot keep the typing out of pictures') when PLATFORM_CAPABILITIES.screenshotFiltering is 'none', which it is in every Linux preset (X11 via fix_computer_use_linux 2b). Refusing is the safe side: no Linux preset promises that Computer Use screenshots leave Claude's own window out. Possible future opt-in: answer from the live executor's mask capability on backends that mask (unverified, not a regression)."
+    },
+    {
+      "predicate": "isWaylandSession",
+      "anchor": "36693946",
+      "via": "PLATFORM_CAPABILITIES",
+      "consumers": 1,
+      "verdict": "upstream-ok",
+      "reason": "Device-bridge getAppNamesList (new in v6.28899.2): reads only PLATFORM_CAPABILITIES.platform ('linux' in every Linux preset) to pick the win32 note and to build app-name paths; the non-win32 arm depends on flag 36693946, not on the session."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "native_wayland",
+      "consumers": 1,
+      "verdict": "upstream-ok",
+      "reason": "New in v6.28899.2: Design/Slides (typed artifact) cover capture refuses under native Wayland ({reason:'native_wayland'}). The capture loads the artifact into a WebContentsView inside a never-shown BaseWindow (show:false, focusable:false) and polls webContents.capturePage(); under Ozone Wayland an unmapped surface gets no frame callbacks, so Chromium produces no frames and the capture would time out or come back blank. XWayland (--ozone-platform=x11) and X11 keep capturing. User-visible effect: no cover pictures on Design/Slides cards on native Wayland. Not live-verified."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchorRegex": "^getArtifactThumbnail:[\\w$]+=>[\\w$]+\\([\\w$]+\\)$",
+      "scope": "statement",
+      "via": "derived",
+      "consumers": 1,
+      "verdict": "upstream-ok",
+      "reason": "Read side of the same Design/Slides cover rule (v6.28899.2): the thumbnail reader returns null for a typed artifact under native Wayland instead of reading the stored cover, so the card list matches the refused capture. Same user-visible effect: no cover pictures on native Wayland."
+    },
+    {
+      "predicate": "isWaylandSession",
+      "anchor": "wroteOutsideApp",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "External-window clipboard/focus watcher (new in v18.57950.2): skips frameToken tracking on Wayland sessions because Wayland does not expose external window focus."
+    },
+    {
+      "predicate": "isWaylandSession",
+      "anchor": "Artifact shortcut pressed while the screen is locked; not passed on",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps globalShortcut registration (new in v18.19841.1): refuses on Wayland sessions because Electron's globalShortcut.register cannot grab arbitrary dynamic accelerators there (neither under native Wayland nor XWayland); matches our existing Wayland global-shortcut design."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchorRegex": "\\.setBounds\\(\\{\\.\\.\\.[\\w$]+,x:[\\w$]+\\.x\\+1\\}\\)",
+      "consumers": 1,
+      "verdict": "upstream-ok",
+      "reason": "Dev-build-only (guarded by app.isPackaged in its sole caller) 1 px bounds nudge for WebContentsView owner-window repaints (new in v18.19841.1): skips the restoring setBounds when maximized/fullscreen on X11; unreachable in packaged builds, no Computer Use relevance."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchorRegex": "^\\{[\\w$]+\\([\\w$]+\\)&&\\([\\w$]+\\([\\w$]+\\)\\|\\|[\\w$]+(?:\\.[\\w$]+)?\\(\\)\\)&&[\\w$]+\\([\\w$]+\\)\\}$",
+      "consumers": 1,
+      "verdict": "upstream-ok",
+      "reason": "Focus-deferred caller of the same dev-build-only (guarded by app.isPackaged) 1 px bounds nudge for WebContentsView repaints (new in v18.19841.1); unreachable in packaged builds, no Computer Use relevance."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "isX11ConnectionLost",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "App-quit handler (new in v18.19841.1): checks claude-native isX11ConnectionLost() only off Ozone Wayland so a dead X11 server flushes storage and exits without teardown; under Ozone Wayland there is no X11 connection to lose."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchorRegex": "Object\\.defineProperty\\([\\w$]+,[\\\"`]show[\\\"`],\\{configurable:!0,writable:!0,",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Window.show() wrapper (new in v18.19841.1): on X11/XWayland turns show() on an already-visible non-minimized window into focus() to avoid re-mapping flicker; skipped under Ozone Wayland where focus() alone cannot activate/raise without show()."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "Reset Window Position",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Hides the 'Reset Window Position' menu item under Ozone Wayland (new in v18.19841.1) because Wayland compositors do not let applications position their own top-level windows."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchorRegex": "^\\{[\\w$]+(?:\\.[\\w$]+)?\\(\\)&&[\\w$]+\\.once\\([\\\"`]focus[\\\"`],\\(?\\(\\)\\s*=>[\\w$]+\\.add\\([\\w$]+\\)\\)?\\)\\}$",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps Ozone Wayland focus-activation workaround (new in v18.19841.1): records once a window has been focused under Ozone Wayland so later activations can hide/show-bounce if the compositor ignores focus(); no-op on X11/XWayland."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "getCursorScreenPoint",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps context-menu guard (new in v18.19841.1): under Ozone Wayland checks isFocused() && takeGesture() instead of comparing screen.getCursorScreenPoint() against window bounds, because Wayland does not expose global pointer or window coordinates."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "styled dialog unavailable",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps styled modal dialog (new in v18.19841.1): under Ozone Wayland exits fullscreen on tiling WMs, bounces dialog visibility on parent focus, and omits move listeners that Wayland does not emit."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchorRegex": "[\\w$]+\\.hide\\(\\),[\\w$]+\\.hide\\(\\),[\\w$]+\\.add\\([\\w$]+\\)",
+      "consumers": 2,
+      "verdict": "intentional",
+      "reason": "Artifact Apps hide-to-tray / minimize helper (new in v18.19841.1): skips showInactive() before minimize() and requires isMinimized() before hiding under Ozone Wayland so compositors do not flash or drop the window state."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "BrowserWindow.getFocusedWindow()?.moveTop()",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps shim-handoff visibility restore (new in v18.19841.1): under Ozone Wayland delegates straight to the Wayland reveal helper instead of X11 showInactive()/minimize()/moveTop() sequencing."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "quickWindowPosition",
+      "consumers": 2,
+      "verdict": "intentional",
+      "reason": "Quick Entry window handling (new in v18.57950.2): skips persisting quickWindowPosition via getPosition() on hide and awaits webContents did-finish-load instead of BrowserWindow ready-to-show under Ozone Wayland."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "[QuickEntry] Processing quick entry payload",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Quick Entry submit handler (new in v18.57950.2): uses deferred hide Pnl() instead of immediate Nnl() under Ozone Wayland so main-window focus transfer settles first."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "overlay",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps window-rebuild deferral (new in v18.19841.1): under Ozone Wayland defers destroying/recreating an unfocused, away, or unmapped window until focus so Wayland activation works cleanly; X11/XWayland swaps immediately."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "notJustBack",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps window-rebuild swap (new in v18.19841.1): under Ozone Wayland shows the replacement window with show() (deferred until focused) instead of X11 showInactive()/putAway()/minimize()."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchorRegex": "isMinimized\\(\\)&&![\\w$]+\\.isHeld\\(\\)",
+      "via": "derived",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps Wayland reveal helper (new in v18.19841.1, via zn = Ozone Wayland && (!isVisible || isMinimized)): when a window is minimized under Ozone Wayland, uses focus-aware restore/show instead of showInactive()."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchorRegex": "^\\{if\\([\\w$]+\\([\\w$]+\\.window\\)\\)\\{[\\w$]+\\([\\w$]+\\.window\\)&&![\\w$]+(?:\\.[\\w$]+)?\\(\\)&&[\\w$]+\\([\\w$]+,!1\\);return\\}let [\\w$]+=[\\w$]+\\.isAway\\(\\);",
+      "via": "derived",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps inactive-reveal helper (new in v18.19841.1, via zn): avoids calling showInactive() on an unmapped/minimized window under Ozone Wayland, moving tray-hidden windows to minimized on non-tiling WMs instead."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "putAway",
+      "via": "derived",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps putAway() method (new in v18.19841.1, via zn): on tiling WMs without a tray item, tears down an already-unmapped Wayland window instead of calling showInactive()."
+    },
+    {
+      "predicate": "isOzoneWayland",
+      "anchor": "overlay",
+      "via": "derived",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps window-rebuild deferral (new in v18.19841.1, via zn): also treats an unmapped/minimized Ozone Wayland window as needing deferral until focus."
+    },
+    {
+      "predicate": "desktopEnvironment",
+      "anchor": "createFromBitmap",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps template tray-icon tinting (new in v18.19841.1): renders white template icons on GNOME (dark top bar) or dark nativeTheme, and dark icons on light non-GNOME panels."
+    },
+    {
+      "predicate": "desktopEnvironment",
+      "anchor": "A tray item needs an icon or a title.",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps tray tooltip formatting (new in v18.19841.1): omits the multi-line subtitle on GNOME AppIndicator, using the app title only."
+    },
+    {
+      "predicate": "desktopEnvironment",
+      "anchorRegex": "^\\{let [\\w$]+=[\\w$]+\\(\\)\\?[\\w$]+:[\\w$]+,[\\w$]+=Date\\.now\\(\\)\\+[\\w$]+,[\\w$]+=\\(\\)=>Math\\.min\\([\\w$]+\\+[\\w$]+,[\\w$]+\\)-Date\\.now\\(\\);",
+      "via": "derived",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps .desktop-file settle delay after install (new in v18.19841.1, via Na = desktopEnvironment === 'gnome'): waits 6 s on GNOME vs 2 s elsewhere so GNOME Shell indexes the new .desktop entry before the window opens."
+    },
+    {
+      "predicate": "desktopEnvironment",
+      "anchor": "[artifactApps] installed the app %o",
+      "via": "derived",
+      "consumers": 1,
+      "verdict": "intentional",
+      "reason": "Artifact Apps post-install confirmation dialog (new in v18.19841.1, via Na): on GNOME shows an interim 'It opens in a moment' notice during the longer 6 s .desktop settle wait instead of a post-open dialog."
     }
   ],
   "coveredSites": [
@@ -325,16 +556,22 @@
     },
     {
       "predicate": "isWaylandSession",
-      "shape": "function [\\w$]+\\(\\)\\{return\\(@@\\|\\|/\\*__cdbTeachKwin\\*/process\\.platform===[\"`]linux[\"`]&&globalThis\\.__cuKwinMode===!0&&globalThis\\.__linuxExecutor\\?\\.__teachOverlay===!0\\)\\?",
-      "consumers": 1,
-      "reason": "Teach-mode getter getChicagoTeachModeEnabled (7d), rewritten at its definition: on Wayland (CLICK_THROUGH_WINDOWS false) our term enables teach mode exactly when the kwin bridge drives the teach overlay; X11 keeps upstream's click-through overlay. Covering the getter's own read means its consumers inherit it."
-    },
-    {
-      "predicate": "isWaylandSession",
       "decides": "opt-in",
       "shape": "function [\\w$]+\\(\\)\\{if\\(process\\.platform===[\"`]linux[\"`]&&globalThis\\.__cdbCuEscapeAbortEnabled\\?\\.\\(\\)===true&&globalThis\\.__cdbCuEscWatch\\?\\.arm\\([\\w$]+,[\\w$]+\\.currentHolder,[\\w$]+\\)===true\\)\\{if\\([\\w$]+\\)\\{[\\w$]+\\.globalShortcut\\.unregister\\([\"`]Escape[\"`]\\);[\\w$]+=!1;[\\w$]+=0\\}return\\}process\\.platform===[\"`]linux[\"`]&&globalThis\\.__cdbCuEscapeAbortEnabled\\?\\.\\(\\)!==true&&globalThis\\.__cdbCuEscWatch\\?\\.disarm\\([\"`]switch off[\"`]\\);if\\(!\\([\\w$]+\\|\\|@@\\(\\)\\)\\)",
       "consumers": 1,
       "reason": "Community switch 'Escape stops Computer Use' (add_feature_cu_escape_abort, default off): with it on and a watcher armed, our watcher replaces upstream's Escape register; with it off, or when no watcher can run, upstream's path runs untouched by design, its Wayland skip included."
+    },
+    {
+      "predicate": "isWaylandSession",
+      "shape": "\\},managedAllows:[\\w$]+,managedUnreadable:[\\w$]+,hipaa:[\\w$]+,wayland:@@",
+      "consumers": 1,
+      "reason": "Our own statement in front of isComputerUseEnabled (fix_computer_use_linux 11): it publishes upstream's policy readers, the gate's own Wayland check among them, for the Settings -> Extra -> Cowork (Linux) restrictions note (js/extra_settings_main.js reads them for display only: which sentence the allowed-apps entry shows). No decision is taken from it; the gate itself does not use the session type."
+    },
+    {
+      "predicate": "isWaylandSession",
+      "shape": "function [\\w$]+\\(([\\w$]+)=\\{\\}\\)\\{if\\(process\\.platform===[\"`]linux[\"`]\\)return [\\w$]+\\(\\1\\);return [\\w$]+\\([\\w$]+\\)\\?[\\w$]+\\(\\)\\|\\|![\\w$]+\\(\\)\\|\\|@@\\(\\)\\?!1:",
+      "consumers": 1,
+      "reason": "isComputerUseRegisterable (fix_computer_use_linux 12): our Linux early return delegates to the patch-11 isComputerUseEnabled gate, which carries its own, stricter allowed-apps term (off whenever the list is unreadable or has an entry); upstream's flag-on arm with its own allowed-apps test is unreachable on Linux."
     }
   ],
   "envSites": [
@@ -393,6 +630,27 @@
       "scope": "function",
       "count": 1,
       "reason": "Ours: fix_computer_use_linux's Code-tab access text picks the kwin/Wayland wording (globalThis.__cuKwinMode||XDG_SESSION_TYPE==='wayland') in front of upstream's fallback text; it sits at the boundary with upstream's string, so the both-sided ours check cannot claim it."
+    },
+    {
+      "token": "XDG_CURRENT_DESKTOP",
+      "anchor": "(i3|sway|hyprland|niri)",
+      "scope": "function",
+      "count": 1,
+      "reason": "Artifact Apps tiling-WM detector (new in v18.19841.1): checks XDG_CURRENT_DESKTOP / I3SOCK for i3, sway, Hyprland, or niri to adapt dialog fullscreen/minimize/hide-to-tray behavior on tiling WMs; not a session or Computer Use gate."
+    },
+    {
+      "token": "ozone-platform",
+      "anchor": "password-store=[a-z0-9-]+|ozone-platform=x11",
+      "scope": "function",
+      "count": 1,
+      "reason": "Artifact Apps CLI-flag forwarder (new in v18.19841.1): filters process.argv for --password-store=<val> and --ozone-platform=x11 to carry into generated .desktop Exec= lines; not a session test or gate."
+    },
+    {
+      "token": "XDG_CURRENT_DESKTOP",
+      "anchor": "GNOME_DESKTOP_SESSION_ID",
+      "scope": "function",
+      "count": 2,
+      "reason": "Desktop session detector (new in v19.9903.0): checks XDG_CURRENT_DESKTOP / DESKTOP_SESSION / GNOME_DESKTOP_SESSION_ID / KDE_FULL_SESSION in index.pre.js (--password-store=gnome-libsecret auto-selection) and the main bundle ([safeStorage] insecure-storage notice); not a Wayland or Computer Use gate."
     }
   ]
 }

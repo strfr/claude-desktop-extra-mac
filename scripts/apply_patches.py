@@ -35,7 +35,7 @@ PATCH_SUBDIRS = ("linux", "core", "community")
 # forgotten `git mv` changes what gets discovered, the build must fail rather
 # than quietly ship a release with a patch missing. Bump this when you add or
 # remove a patch.
-EXPECTED_PATCH_COUNT = 75
+EXPECTED_PATCH_COUNT = 81
 
 # The macOS build (scripts/build-mac.sh, CDB_PLATFORM=darwin) applies only the
 # patches listed in patches/darwin.txt, and pins that list's length here the
@@ -166,6 +166,11 @@ def chunk_parts(target_path: Path) -> list[Path] | None:
     (index*.chunk-*) so both layouts are staged the same way.
     """
     chunks = sorted(target_path.parent.glob(f"{target_path.stem}*.chunk-*{target_path.suffix}"))
+    if not chunks and target_path.parent.name.endswith("-worker"):
+        chunks = sorted(
+            p for p in target_path.parent.glob(f"*{target_path.suffix}")
+            if p != target_path
+        )
     return [target_path] + chunks if chunks else None
 
 

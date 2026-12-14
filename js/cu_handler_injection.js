@@ -1,7 +1,12 @@
 if(process.platform==="linux"){__cdbLx:{
-// Per-call compliance deny (parity with upstream's handleToolCall preamble, which this Linux
-// block returns before). Patch 11 publishes the captured HIPAA gate; unset (older shapes) = no check.
+// Per-call denies mirrored from upstream's handleToolCall preamble, which this Linux block
+// returns before (v6.28899.2: `if(t.ojt())return s(t.Y6);if(t.SV(i))return ...deny (CLI on an
+// SSH host)...,s(st);`). Mirrored: the organization compliance (HIPAA) gate, published by Patch 11
+// as __cdbCuHipaa (unset = no check), and the "CLI on an SSH host" deny, which Patch 6 writes in
+// place of the marker comment below with upstream's own predicate and refusal text. Not mirrored:
+// upstream's telemetry event for these refusals.
 if(typeof globalThis.__cdbCuHipaa==="function"&&globalThis.__cdbCuHipaa()){(globalThis.__cdbDiag||console.log)("[claude-cu] tool call denied: organization compliance settings");return{isError:!0,content:[{type:"text",text:"Computer Use isn't available under your organization's compliance settings. If you recently switched organizations, restart the app."}]}}
+/*__CDB_SSH_DENY__*/
 // Background display (issue #300): while its setting is invalid or the display
 // is down every tool returns the executor's refusal (never the user's desktop);
 // teach mode is refused there (its overlay draws on the desktop).
@@ -37,7 +42,7 @@ var __lkS=__SESSION__,__lkSubs=globalThis.__cdbCuBatchSubs||(globalThis.__cdbCuB
 if(__lkS&&typeof __lkS.checkCuLock==="function"&&!(__INPUT__&&typeof __INPUT__==="object"&&__lkSubs.has(__INPUT__))){
   var __LK_HELD="Another Claude session is currently using the computer. Wait for the user to acknowledge it is finished (stop button in the Claude window), or find a non-computer-use approach if one is readily apparent.";
   var __LK_LOST="Another Claude session is currently using the computer. Wait for that session to finish, or find a non-computer-use approach.";
-  var __lkAppTools=["app_release","request_full_control","release_full_control","app_list_windows","app_screenshot","app_zoom","app_ax_find","app_click","app_scroll","app_drag","app_type","app_key","app_menu","app_batch","app_bring_to_current_space","app_focus"];
+  var __lkAppTools=["app_release","request_full_control","release_full_control","app_list_windows","app_screenshot","app_zoom","app_ax_find","app_click","app_scroll","app_drag","app_type","app_key","app_menu","app_batch","app_bring_to_current_space","app_focus","app_read_element"];
   var __lkFree=["request_access","request_teach_access","list_granted_applications","list_apps","wait","switch_display"];
   var __lkActs=__INPUT__&&__INPUT__.actions;
   var __lkReadOnlyBatch=__TOOL_NAME__==="computer_batch"&&Array.isArray(__lkActs)&&__lkActs.length>0&&__lkActs.every(function(a){return a&&typeof a==="object"&&(a.action==="wait"||a.action==="switch_display")});
@@ -181,11 +186,12 @@ function __coldPts(){
 // stay apart. Unique, well-formed labels are their own names, so every text
 // below reads as before. -> Map displayId -> name.
 var __DISP_OK=/^[\p{L}\p{N}_ .&'"()+\-–—→⌘⌥⌃⇧]+$/u;
+var __DISP_IGN=/\p{Default_Ignorable_Code_Point}/u;
 function __dispNfc(t){return t.length>256?t:t.normalize("NFC")}
 function __dispLabel(l){
   var t=typeof l==="string"?l.trim():"";if(!t)return void 0;
   t=__dispNfc(t).replace(/‘|’/g,"'").replace(/“|”/g,'"').replace(/…/g,"...");
-  return t.length<=40&&__DISP_OK.test(t)?t:void 0;
+  return t.length<=40&&__DISP_OK.test(t)&&!__DISP_IGN.test(t)?t:void 0;
 }
 function __dispNames(dl){
   var s=(Array.isArray(dl)?dl:[]).slice().sort(function(a,b){return a.displayId-b.displayId}),seen=new Map,r=new Map;

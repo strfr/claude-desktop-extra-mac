@@ -6,7 +6,7 @@ From picking a bundled palette to recoloring the app from your wallpaper, in ord
 |------|--------------|
 | [1. Pick a theme](#1-pick-a-theme) | a new look in two keystrokes, no file |
 | [2. Set it in the config file](#2-set-it-in-the-config-file) | one line, survives reinstalls |
-| [3. Themes that ship with the app](#3-themes-that-ship-with-the-app) | 123 palettes and 33 animated SVG backdrops to choose from |
+| [3. Themes that ship with the app](#3-themes-that-ship-with-the-app) | 141 palettes and 50 animated SVG backdrops to choose from |
 | [4. Tweak a theme with `extends`](#4-tweak-a-theme-with-extends) | a bundled theme with your accent |
 | [5. Write your own theme](#5-write-your-own-theme) | full control over every color |
 | [6. Dynamic themes from your wallpaper](#6-dynamic-themes-from-your-wallpaper-matugen-pywal-wallust) | wallpaper accents on any theme, live |
@@ -15,11 +15,16 @@ From picking a bundled palette to recoloring the app from your wallpaper, in ord
 
 Every theme is **dual light/dark**: it ships a `light` and a `dark` palette, and the app's own toggle (Settings → Appearance) picks the matching one live. Colors are CSS variables injected into every app window (chat, sidebar, Code/Cowork, pop-out windows, dialogs, Quick Entry), never into third-party pages in the browser pane; every bundled theme is contrast-checked (WCAG AA).
 
+With an animated backdrop active, Chat's message-input backing and controls
+footer stay clear; the glass surface follows the rounded input field instead of
+the full-height square wrapper. Turning backdrops off keeps the original solid
+backing. Approval cards and focus rings retain their own surfaces.
+
 ## 1. Pick a theme
 
 Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> anywhere in the app. A searchable picker opens with every theme available to you, each card showing a dark and a light row of swatches; click one and it applies immediately in every open window, no restart and no config file. Your choice is saved to `claude-desktop-extra.jsonc` with any comments in it left intact. The same list is also in the app's Settings dialog under **Extra → Themes**, next to an **Extra → Anthropic Features** panel that exposes the [feature flags](feature-flags.md) as switches. Both places also show an **Overlay** bar when a [`themeOverlay`](#6-dynamic-themes-from-your-wallpaper-matugen-pywal-wallust) is merged over your theme: it names the overlay, marks the active card with an `overlay` badge, and has a **Turn off** button; when none is active you can pick one of your own themes there and apply it, no config file needed.
 
-![Settings → Extra → Themes: the Overlay bar, your own themes, then the Gaming and Common sections](extra/themes.png)
+![Settings → Extra → Themes: the Overlay bar, your own themes, then Linux, Scenes, Gaming and Common sections](extra/themes.png)
 
 ## 2. Set it in the config file
 
@@ -48,10 +53,17 @@ The Mario theme ships a **light "overworld"** and a **dark "underground"** varia
 | `catppuccin-macchiato` | Latte | Macchiato | cat |
 | `catppuccin-frappe` | Latte | Frappe | cat |
 | `catppuccin-latte` | Latte | Mocha | coffee cup |
+| `ink-seal` | rice-paper white, cinnabar accent | charcoal ink, cinnabar accent | enso |
 
-**12 gaming palettes** form their own **Gaming** section in the picker and in Settings → Extra → Themes, with Mario joining them (13 total, each paired with a bespoke dual-mode animated SVG backdrop): `gta-i` (top-down neon pager grid), `gta-ii` (dusk Zaibatsu respect meters), `gta-iii` (Liberty City pager & radar rain), `gta-iv` (Broker Bridge fog & bowling pins), `gta-v` (Los Santos sunset palms & HUD wheel), `gta-vi` (Vice City pink-cyan neon palms), `playstation` (PS1 console gray / charcoal, button-symbol status colors, floating △○✕□ symbols), `gameboy` (DMG shell / pea-green LCD, d-pad), `final-fantasy` (parchment / menu blue, spinning crystal & Lifestream motes), `zelda` (forest green and gold, Triforce & Lost Woods fairies), `warcraft` (parchment gold / dark brown, arcane runes & forge embers) and `dragonball` (sky and white / deep blue, flying Nimbus, Shenron & 7 Dragon Balls). They resolve at built-in rank, so `"activeTheme": "gta-vi"` is enough.
+**15 Linux distro palettes** form the **Linux** section right after your own themes in the picker and in Settings → Extra → Themes (`arch-linux`, `cachyos`, `ubuntu`, `linux-mint`, `fedora`, `debian`, `nixos`, `opensuse`, `pop-os`, `manjaro`, `endeavouros`, `kali-linux`, `gentoo`, `zorin-os`, `linux-from-scratch`), each pairing its official distro logo spinner with a quiet, minimal architectural SVG backdrop.
 
-**20 animated scene palettes** form the **Animated Scenes** section, adapted from Anthropic's [Claude Code interface mod examples](https://code.claude.com/docs/en/plugins/mods/interface#put-a-backdrop-behind-the-conversation) (`honu-lagoon`, `snow-pines`, `aurora`, `campfire`, `neon-rain`, `sakura-drift`, `zen-sand`, `halftone-dawn`, `paper-garden`, `paper-garden-kraft`, `braille-stars`, `teletext-clouds`, `tide-pool`, `contour-dunes`, `night-reef`, `vinyl-groove`, `stained-glass`, `kaleidoscope`, `ascii-aquarium`, `festival-lanterns`) - working across Chat, Cowork and Code without installing any plugin. Any backdrop scene can be pinned over any theme (or turned off with `"activeBackdrop": "off"`) from the **Backdrop** selector in <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> and Settings → Extra → Themes, and works together with **Transparent window**.
+**13 gaming palettes** form the **Gaming** section with Mario joining them (14 total, each paired with a bespoke dual-mode animated SVG backdrop): `gta-i` (top-down neon pager grid), `gta-ii` (dusk Zaibatsu respect meters), `gta-iii` (Liberty City pager & radar rain), `gta-iv` (Broker Bridge fog & bowling pins), `gta-v` (Los Santos sunset palms & HUD wheel), `gta-vi` (Vice City sunset sun, skyline & palms), `ark-hangar` (Rhodes Island terminal HUD & hazard stripe), `playstation` (PS1 console gray / charcoal, button-symbol status colors, floating △○✕□ symbols), `gameboy` (DMG shell / pea-green LCD, d-pad), `final-fantasy` (parchment / menu blue, spinning crystal & Lifestream motes), `zelda` (forest green and gold, Triforce & Lost Woods fairies), `warcraft` (parchment gold / dark brown, arcane runes & forge embers) and `dragonball` (sky and white / deep blue, flying Nimbus, Shenron & 7 Dragon Balls). All resolve at built-in rank, so `"activeTheme": "cachyos"` or `"activeTheme": "gta-vi"` works out of the box.
+
+![GTA I theme with live animated police-and-taxi chase, pager and wanted HUD](extra/themes-gta-i.gif)
+
+*`gta-i` dark mode: yellow pager, top-right cop-head wanted bar and `$` cash HUD, Police Cruiser spinner, frosted message input, and looping Police Cruiser vs. Taxi chase.*
+
+**21 animated scene palettes** form the **Scenes** section, adapted from Anthropic's [Claude Code interface mod examples](https://code.claude.com/docs/en/plugins/mods/interface#put-a-backdrop-behind-the-conversation) plus `neon-rain` (`honu-lagoon`, `koi-mosaic`, `halftone-dawn`, `halftone-dusk`, `plotter-tide`, `plotter-tide-night`, `dither-dunes`, `dither-dunes-night`, `paper-garden`, `paper-garden-kraft`, `night-reef`, `snow-pines`, `braille-stars`, `teletext-clouds`, `vector-range`, `departure-board`, `blueprint`, `deep-water`, `aurora`, `ember`, `neon-rain`), each with its own bespoke monochrome spinner and working across Chat, Cowork and Code without installing any plugin. Any backdrop scene can be pinned over any theme (or turned off with `"activeBackdrop": "off"`) from the **Backdrop** selector in <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> and Settings → Extra → Themes, and works together with **Transparent window**.
 
 **84 community palettes** ship alongside them, converted from the [Noctalia community-palettes](https://github.com/noctalia-dev/community-palettes) collection - Rose Pine, Gruvbox, Everforest, Kanagawa, Solarized, Tokyo Night, the Catppuccin accent variants and more. Each is a full dual light/dark set, so `"activeTheme": "<slug>"` is all it takes, and each carries a spinner glyph and a default animated backdrop scene. Browse the palettes in **[themes/PALETTES.md](../themes/PALETTES.md)**.
 
@@ -171,6 +183,29 @@ The whole desktop setup this was tested with (matugen config, GTK color template
 ## Reference
 
 - [themes/README.md](../themes/README.md) - JSON schema, `extends`, reloading, token reference, spinners, `chatFont`, `customCss`, contrast tips.
-- [themes/PALETTES.md](../themes/PALETTES.md) - all 97 bundled palettes with swatches.
+- [themes/PALETTES.md](../themes/PALETTES.md) - 120 generated palette swatch cards (141 bundled palettes total with the 21 Scenes palettes).
 - [contrib/matugen/README.md](../contrib/matugen/README.md) - the four matugen templates, the mode script and their setup.
 - [feature-flags.md](feature-flags.md) - the Extra → Anthropic Features panel next to the theme list.
+
+## Message input appearance
+
+Settings → Extra → Themes → Message input appearance → **Frosted message input** (also under
+Community → App and window) replaces the opaque Chat backing with a translucent,
+frosted outer input panel. The panel uses the native input corner radius, so its
+top corners follow the rounded input field. The full-width bottom fade, opaque
+side strips and controls-footer shadow are cleared. Editor behavior, approval
+cards and layout stay intact. Scrolling text may show behind surrounding
+controls. Off is the default and leaves the current message-input appearance unchanged.
+
+**Frost only the input field** selects the compact alternative: the outer panel
+becomes clear and the frost moves to the inner rounded field. This switch is off
+by default (outer-panel frost) and requires Frosted message input to be
+on. Both switches apply live and work with themes enabled or disabled.
+
+The booleans `transparentChatComposer` and `frostedReplyField` are stored in
+`claude-desktop-extra.json`. Manually set `.jsonc` values win and lock the
+corresponding UI switches. Only literal `true` enables either preference.
+The existing theme engine inserts/removes the optional stylesheet. The current
+Chat markup was checked at runtime on 5.11492.5: `data-cds=ChatComposer` is the
+outer shell and its inner `.rounded-composer` contains `ChatComposerEditor`.
+Recheck these anchors when upstream changes the Chat composer.

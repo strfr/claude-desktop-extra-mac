@@ -277,6 +277,15 @@ console.log("D  raw session tests, module objects, hardening");
 {
   const r = pred(tree({ "index.chunk-x.js": '"use strict";function f(g){return g(require("./index.chunk-main.js"))}' }), base());
   check("D2 a module object handed to unknown code fails", r.code === 1 && /module object of index\.chunk-main\.js reaches code the census does not follow/.test(r.out), r.out);
+  const mainDirect = '"use strict";const e=require("./index.chunk-rt.js");' + WAY + U_PLAIN +
+    "var NS=e.r({isBridgeComputerUsePlatform:()=>U,somethingElse:()=>Q});function Q(){return 1}" +
+    "exports.EF=U;exports.wF=NS;exports.X0=W;exports.Qx=Q;";
+  const rDirect = pred(tree(
+    { "index.chunk-x.js": '"use strict";async function f(){let{EF:n}=await Promise.resolve().then(()=>require("./index.chunk-main.js"));return n()}' },
+    mainDirect
+  ), base());
+  check("D2 direct exports.K=local and minified let{...}=await Promise.resolve().then(...) are followed",
+    rDirect.code === 1 && /destructured require n/.test(rDirect.out) && !/module object of/.test(rDirect.out), rDirect.out);
 }
 {
   const r = spawnSync("python3", ["-I", PRED, "--baseline", base(), fullBundle({ u: U_PATCHED })], { encoding: "utf8" });
@@ -376,6 +385,12 @@ const STRESS = {
   postfix_increment_division: `var i=0,a=i++/2,s="${S}";var t="x/";`,
   regex_after_while: `while(a)/'/.test(b)&&a--;var s="${S}";`,
   call_paren_division: `var a=f(b)/2,s="${S}",c=g(d)/3;`,
+  // A regex literal on the line after a `//` comment: the comment is not the
+  // previous token (the `,` before it is), so the apostrophe stays in the regex.
+  regex_after_line_comment: "var r=[/a/i,   // x\n  /(?:model'?s? )?context/i];var s=\"" + S + "\";",
+  regex_after_block_comment: "var r=[/a/i, /* x */ /it's/i];var s=\"" + S + "\";",
+  regex_after_two_comments: "var r=[/a/i, // x\n // y\n /it's/i];var s=\"" + S + "\";",
+  division_after_comment: "var a=b // x\n /2,s=\"" + S + "\";var t='q';",
 };
 for (const [name, body] of Object.entries(STRESS)) {
   const dir = join(TMP, "s" + (n++));

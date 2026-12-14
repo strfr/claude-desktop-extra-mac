@@ -290,18 +290,39 @@ proc waylandPredicateDefs(content, name: string): int =
   )
 
 proc exportTarget(part, alias: string): string =
-  ## The local an `exports.<alias>` getter of this part returns, "" unless the
-  ## getter is defined exactly once.
+  ## The local an `exports.<alias>` binding of this part returns, "" unless
+  ## defined once (supports both `Object.defineProperty(exports,...)` and direct
+  ## `exports.<alias>=<local>`).
+  let aEsc = escapeRe(alias)
   let pat = re(
-    """Object\.defineProperty\(exports,(["`])""" & escapeRe(alias) &
-      """\1,\{enumerable:!0,get:function\(\)\{return ([\w$]+)\}\}\)"""
+    """(?:Object\.defineProperty\(exports,(["`])""" & aEsc &
+      """\1,\{enumerable:!0,get:function\(\)\{return ([\w$]+)\}\}\)|(?<![\w$.])exports\.""" &
+      aEsc & """=([\w$]+)(?![\w$.]))"""
   )
   var names: seq[string] = @[]
   for m in part.findIter(pat):
-    names.add m.captures[1]
+    if 1 in m.captureBounds:
+      names.add m.captures[1]
+    elif 2 in m.captureBounds:
+      names.add m.captures[2]
   if names.len != 1:
     return ""
   return names[0]
+
+proc exportKeyFor(part, local: string): seq[string] =
+  ## Export keys in `part` that expose `local`, via either
+  ## `Object.defineProperty(exports,...)` or direct `exports.<key>=<local>`.
+  let lEsc = escapeRe(local)
+  let pat = re(
+    """(?:Object\.defineProperty\(exports,(["`])([A-Za-z_$][\w$]*)\1,\{enumerable:!0,get:function\(\)\{return """ &
+      lEsc & """\}\}\)|(?<![\w$.])exports\.([A-Za-z_$][\w$]*)\=""" & lEsc &
+      """(?![\w$.]))"""
+  )
+  for m in part.findIter(pat):
+    if 1 in m.captureBounds:
+      result.add m.captures[1]
+    elif 2 in m.captureBounds:
+      result.add m.captures[2]
 
 proc requiredChunk(part, ns: string): string =
   ## The chunk file `ns=require("./<file>")` names in this part, "" unless
@@ -313,6 +334,42 @@ proc requiredChunk(part, ns: string): string =
   if files.len != 1:
     return ""
   return files[0]
+
+const READY_INJECTION_HEAD = "if(process.platform===\"linux\"){await (async function(){"
+
+proc readyLaunchSite(content: string): (string, int, int) =
+  ## The app's ready launch function (v6.28899.2: the one
+  ## `app.on("ready",(()=>{AHs(pec,fec)}))` registration hands to its try/catch
+  ## wrapper) and the [start, end) span of that registration's staged chunk
+  ## part. Raises unless the registration occurs exactly once.
+  let regPat =
+    re"""\.app\.on\(["`]ready["`],\(?\(\)=>\{[\w$]+\(([\w$]+),[\w$]+\)\}\)?\)"""
+  var hits: seq[RegexMatch] = @[]
+  for m in content.findIter(regPat):
+    hits.add m
+  if hits.len != 1:
+    raise newException(
+      ValueError,
+      &"  [FAIL] app.on(\"ready\") launch-wrapper registration: {hits.len} matches, expected 1",
+    )
+  let (ps, pe) = partSpan(content, hits[0].matchBounds.a)
+  result = (hits[0].captures[0], ps, pe)
+
+proc readyLaunchDefPat(name: string, injected: bool): Regex =
+  ## `async function <name>(){` (pristine) or that head followed by our Patch 1
+  ## injection.
+  re(
+    "(?<![\\w$.])async function " & escapeRe(name) & "\\(\\)\\{" &
+      (if injected: escapeRe(READY_INJECTION_HEAD) else: "")
+  )
+
+proc readyInjectionInLaunchFn(content: string): bool =
+  ## Positive end state of Patch 1: the injection opens the registered launch
+  ## function's one definition in the registration's own chunk part.
+  let (name, ps, pe) = readyLaunchSite(content)
+  let part = content[ps ..< pe]
+  countMatches(part, readyLaunchDefPat(name, false)) == 1 and
+    countMatches(part, readyLaunchDefPat(name, true)) == 1
 
 proc bridgeGuardAlias(content: string): string =
   ## The local upstream's device-bridge refusal guard
@@ -383,8 +440,10 @@ proc endStateMarkers(): seq[EndStateMarker] =
 
   @[
     rx(
+      # v6.28899.2: the ready body is a named launch function, `async function
+      # pec(){...}`, registered as app.on("ready",()=>{AHs(pec,fec)}).
       "1 executors at app ready",
-      """app\.on\(["`]ready["`],\(?async\(\)=>\{if\(process\.platform==="linux"\)\{""",
+      """async function [\w$]+\(\)\{if\(process\.platform==="linux"\)\{await \(async function\(\)\{""",
     ),
     rx(
       # js/cu_session_check.js embedded by Patch 1 (#293): its one definition.
@@ -454,7 +513,7 @@ proc endStateMarkers(): seq[EndStateMarker] =
     ),
     rx(
       "4b cu lock acquire",
-      """,process\.platform==="linux"&&globalThis\.__linuxExecutor\?\.__setLockHeld\?\.\(!0,[\w$]+\)\.catch\?\.\(""",
+      """,process\.platform==="linux"&&\(globalThis\.__cdbCuLock=this\),process\.platform==="linux"&&globalThis\.__linuxExecutor\?\.__setLockHeld\?\.\(!0,[\w$]+\)\.catch\?\.\(""",
     ),
     lit(
       "4b.2 cu lock release",
@@ -467,7 +526,7 @@ proc endStateMarkers(): seq[EndStateMarker] =
     ),
     rx(
       "4f session check accessor",
-      """refresh:[\w$]+\.refreshRemoteChromeSessionMode\}\}process\.platform==="linux"&&\(globalThis\.__cdbRemoteSessionMode=[\w$]+\);""",
+      """(?:refresh:[\w$]+\.refreshRemoteChromeSessionMode\}\}process\.platform==="linux"&&\(globalThis\.__cdbRemoteSessionMode=[\w$]+\);|\(f=>\(process\.platform==="linux"&&\(globalThis\.__cdbRemoteSessionMode=f\),f\)\)\(\(?async\(\)=>\{[^{}]{0,400}return\{resolve:([\w$]+)\.resolveRemoteChromeSessionMode,refresh:\1\.refreshRemoteChromeSessionMode\}\}\)?\))""",
     ),
     rx(
       # The predicate's own definition (isBridgeComputerUsePlatform), so every
@@ -486,29 +545,18 @@ proc endStateMarkers(): seq[EndStateMarker] =
     lit("5b screenshot intro note (use)", "lastScreenshot:linuxVisibleLastScreenshot,"),
     rx(
       "6 handleToolCall dispatch",
-      """handleToolCall:async\([\w$]+,[\w$]+,[\w$]+,[\w$]+\)=>\{if\(process\.platform==="linux"&&!globalThis\.__cuKwinMode\)\{""",
+      """handleToolCall:async\([\w$]+,[\w$]+,[\w$]+,[\w$]+(?:,[\w$]+)?\)=>\{if\(process\.platform==="linux"&&!globalThis\.__cuKwinMode\)\{""",
     ),
     rx(
-      "7b teach controller init",
-      """\)\{if\(process\.platform==="linux"&&globalThis\.__linuxExecutor\?\.__initTeachController\)\{globalThis\.__linuxExecutor\.__initTeachController\([\w$]+,[\w$]+\);return;\}""",
+      # Patch 6's mirror of upstream's per-call SSH-host deny, right after our
+      # HIPAA check.
+      "6 SSH-host deny",
+      """\}\}\n/\*__cdbSshDeny\*/if\([\w$]+(?:\.[\w$]+)?\([\w$]+\)\)\{\(globalThis\.__cdbDiag\|\|console\.log\)\("\[claude-cu\] tool call denied: this session's Claude Code runs on another computer over SSH"\);return\{isError:!0,content:\[\{type:"text",text:[\w$]+\}\]\}\}""",
     ),
     rx(
       "7c side-panel init",
       """\)\{if\(process\.platform==="linux"&&globalThis\.__linuxExecutor\?\.__initDockController\)\{globalThis\.__linuxExecutor\.__initDockController\([\w$]+\);return;\}""",
     ),
-    rx(
-      "8 teach overlay mouse",
-      """\(process\.platform==="linux"\?\([\w$]+\.setIgnoreMouseEvents=function\(\)\{\},globalThis\.__isVM&&[\w$]+\.setOpacity\(\.15\)\):""",
-    ),
-    rx(
-      "9a show handler",
-      """function [\w$]+\([\w$]+,[\w$]+\)\{\(process\.platform!=="linux"&&[\w$]+\.setIgnoreMouseEvents\(!0,\{forward:!0\}\)\)""",
-    ),
-    rx(
-      "9b working handler",
-      """\(process\.platform!=="linux"&&[\w$]+\.setIgnoreMouseEvents\(!0,\{forward:!0\}\)\),[\w$]+(?:\.[\w$]+)*\.getDispatcher\(""",
-    ),
-    lit("10 overlay transparency", "transparent:!globalThis.__isVM"),
     rx(
       "10b1 glow display switch",
       r"\{[\w$]+===[\w$]+\.currentHolder&&[\w$]+\(" & escapeRe(DID_HEAD) &
@@ -518,16 +566,6 @@ proc endStateMarkers(): seq[EndStateMarker] =
       "10b2 glow display at lock",
       r"let ([\w$]+)=" & escapeRe(DID_HEAD) &
         r"[\w$]+\([\w$]+\)\);\1===void 0&&![\w$]+\.isDestroyed\(\)&&\(\1=[\w$]+\.screen\.getDisplayMatching\(",
-    ),
-    rx(
-      "10b3 teach display at teach start",
-      r"let ([\w$]+)=" & escapeRe(DID_HEAD) &
-        r"[\w$]+\.getSession\([\w$]+\)\?\.cuSelectedDisplayId\);\1===void 0&&",
-    ),
-    rx(
-      "10b4 teach display switch",
-      r"\.on\([""`]cuSelectedDisplayChanged[""`],\(\(\{sessionId:([\w$]+),displayId:([\w$]+)\}\)=>\{\1===[\w$]+&&[\w$]+\(" &
-        escapeRe(DID_HEAD) & r"\2\)\)\}\)\)",
     ),
     rx(
       "10b5 target label display",
@@ -545,12 +583,17 @@ proc endStateMarkers(): seq[EndStateMarker] =
     ),
     lit("10c glow-off helper (executor)", "globalThis.__cdbCuGlowOff=function(){"),
     rx(
+      # The policy readers for our status page, right before the gate.
+      "11 policy readers",
+      """process\.platform==="linux"&&\(globalThis\.__cdbCuPolicy=\{loaded:[\w$]+,allowReadable:[\w$]+,allowHasEntry:[\w$]+,allowApps:\(\)=>\{let __cdbCuAllowV=[\w$]+\(\)\.value;return Array\.isArray\(__cdbCuAllowV\)\?__cdbCuAllowV:null\},managedAllows:[\w$]+,managedUnreadable:[\w$]+,hipaa:[\w$]+,wayland:[\w$]+,sshCliDeny:[\w$]+\}\);function [\w$]+\([\w$]+=\{\}\)\{if\(process\.platform==="linux"\)return globalThis\.__cdbCuHipaa=""",
+    ),
+    rx(
       "11 isEnabled gate",
-      """function [\w$]+\((?:[\w$]+=\{\})?\)\{if\(process\.platform==="linux"\)return(?: ?!0| globalThis\.__cdbCuHipaa=[\w$]+,![\w$]+\(\)(?:&&[\w$]+\(\))?);return ?!?(?:[\w$]+(?:\.[\w$]+)*\.has\(process\.platform\)|[\w$]+\(\))(?:\|\|![\w$]+\(\))?(?:\|\|[\w$]+\(\))?\?(?:!1:)?[\w$]+\([\w$]*\)&&[\w$]+(?:\.[\w$]+)*\(["'`]chicagoEnabled["'`]\)(?::!1)?\}""",
+      """function [\w$]+\((?:[\w$]+=\{\})?\)\{if\(process\.platform==="linux"\)return(?: ?!0| globalThis\.__cdbCuHipaa=[\w$]+,![\w$]+\(\)(?:&&[\w$]+\(\))?(?:&&[\w$]+\(\)&&![\w$]+\(\))?);return ?!?(?:[\w$]+(?:\.[\w$]+)*\.has\(process\.platform\)|[\w$]+\(\))(?:\|\|![\w$]+\(\))?(?:\|\|[\w$]+\(\))?(?:\|\|[\w$]+\(\))?\?(?:!1:)?[\w$]+\([\w$]*\)&&[\w$]+(?:\.[\w$]+)*\(["'`]chicagoEnabled["'`]\)(?::!1)?\}""",
     ),
     rx(
       "12 isRegisterable gate",
-      """function [\w$]+\((?:[\w$]+=\{\})?\)\{if\(process\.platform==="linux"\)return (?:[\w$]+\([\w$]*\)|!0);return [\w$]+(?:\.[\w$]+)*\(([\w$]+)\)\?(?:![\w$]+\(\)&&)?(?:[\w$]+(?:\.[\w$]+)*\.has\(process\.platform\)|[\w$]+\(\)&&[\w$]+\([\w$]+\)|[\w$]+\(\)\|\|![\w$]+\(\)\?!1:[\w$]+\(\)&&[\w$]+\([\w$]+\))""",
+      """function [\w$]+\((?:[\w$]+=\{\})?\)\{if\(process\.platform==="linux"\)return (?:[\w$]+\([\w$]*\)|!0);return [\w$]+(?:\.[\w$]+)*\(([\w$]+)\)\?(?:![\w$]+\(\)&&)?(?:[\w$]+(?:\.[\w$]+)*\.has\(process\.platform\)|[\w$]+\(\)&&[\w$]+\([\w$]+\)|[\w$]+\(\)\|\|![\w$]+\(\)(?:\|\|[\w$]+\(\))?\?!1:[\w$]+\(\)&&[\w$]+\([\w$]+\))""",
     ),
     rx(
       # Our assignment, right before the factory it calls.
@@ -559,7 +602,7 @@ proc endStateMarkers(): seq[EndStateMarker] =
     ),
     rx(
       "10e glow show to the Wayland overlay",
-      """\{if\(process\.platform==="linux"&&globalThis\.__cdbCuWlGlow\?\.show\?\.\([\w$]+,[\w$]+,[\w$]+\)===!0\)return Promise\.resolve\(\);if\(!""",
+      """\{if\(process\.platform==="linux"&&globalThis\.__cdbCuWlGlow\?\.show\?\.\([\w$]+,[\w$]+,[\w$]+,\(\)=>\{let [^;{}]{1,400}&&[\w$]+\(\);return [\w$]+\}\)===!0\)return Promise\.resolve\(\);if\(!""",
     ),
     rx(
       "10f glow hide to the Wayland overlay",
@@ -598,10 +641,6 @@ proc endStateMarkers(): seq[EndStateMarker] =
       "13b.kwin-alias",
       """[\w$]+=globalThis\.__cuKwinMode\?[\w$]+\.map\(v=>v==="org\.kde\.plasmashell"\?"plasmashell":v\):[\w$]+,""",
     ),
-    rx(
-      "13b.kwin-alias-teach",
-      """\(globalThis\.__cuKwinMode\?[\w$]+\.map\(v=>v==="org\.kde\.plasmashell"\?"plasmashell":v\):[\w$]+\)""",
-    ),
     lit(
       "13b.kwin-shell-hint",
       "(globalThis.__cuKwinMode?`The desktop shell is frontmost. Desktop icons, panels, launchers, and widgets belong to Plasma Shell.",
@@ -630,9 +669,9 @@ proc endStateMarkers(): seq[EndStateMarker] =
       "13f screenshot description",
       "(globalThis.__cdbCuConsent?.text(\"screenshot\")||\"Take a screenshot of the primary display. All open windows are visible.\")",
     ),
-    lit(
+    rx(
       "13g screenshot suffix",
-      "(process.platform===\"linux\"?(globalThis.__cdbCuConsent?.text(\"shotSuffix\")||\" The returned image is what subsequent click coordinates are relative to.\")",
+      """\(process\.platform==="linux"\?\(globalThis\.__cdbCuConsent\?\.text\("shotSuffix"\)\|\|" (?:The returned image is what subsequent click coordinates are relative to|This screenshot becomes the coordinate reference for subsequent clicks)\."\)""",
     ),
     lit(
       "14a same filesystem",
@@ -661,10 +700,6 @@ proc endStateMarkers(): seq[EndStateMarker] =
     rx(
       "15b tools/list cache key",
       """\$\{process\.platform==="linux"&&\(globalThis\.__cdbAxKey\?\.\(\)\|\|""\)\+\(globalThis\.__cdbCuConsent\?\.key\?\.\(\)\|\|""\)\|\|""\}`;""",
-    ),
-    rx(
-      "15c read-only tools",
-      """return!\([\w$]+\.has\(([\w$]+)\)\|\|process\.platform==="linux"&&\(\1==="app_ax_find"\|\|\1==="app_list_windows"\)\)\}""",
     ),
     rx(
       "15d.1 dispatch session id",
@@ -711,7 +746,6 @@ proc endStateMarkers(): seq[EndStateMarker] =
       """screenshotFiltering:\(process\.platform==="linux"&&globalThis\.__cdbCuSharedScreen\?\.\(\)===!1\?globalThis\.__linuxExecutor\?\.capabilities\?\.screenshotFiltering\?\?"mask":[\w$]+\.[\w$]+\.screenshotFiltering\),(?:hostPlatform:[\w$]+\.[\w$]+\.platform,)?featureDisabled:!0""",
       2,
     ),
-    rx("7d teach gate", """/\*__cdbTeachKwin\*/"""),
     rx(
       "16d screen pseudo-grant",
       """\{if\(process\.platform==="linux"&&globalThis\.__cdbCuNoScreenGrant\?\.\(\)===!0\|\|[\w$]+\.[\w$]+!==[\w$]+\.[\w$]+\|\|""",
@@ -727,7 +761,7 @@ proc endStateMarkers(): seq[EndStateMarker] =
     rx(
       # The runtime global's defining assignment, after upstream's function.
       "17f dialog-open predicate",
-      """\{return [\w$]+>0\}process\.platform==="linux"&&\(globalThis\.__cdbCuDialogOpen=[\w$]+\);""",
+      """\{return (?:[\w$]+>0|[\w$]+\.size>0)\}process\.platform==="linux"&&\(globalThis\.__cdbCuDialogOpen=[\w$]+\);""",
     ),
     rx(
       # Inside upstream's guard install branch (Wayland sessions only).
@@ -749,10 +783,6 @@ proc endStateMarkers(): seq[EndStateMarker] =
       "5e no-screenshot coordinate frame",
       """let __cdbCx=process\.platform==="linux"\?globalThis\.__linuxExecutor:null,__cdbCf=typeof __cdbCx\?\.__coldFrame==="function"\?\(__cdbF=>__cdbF&&__cdbF\.imgW>0&&__cdbF\.imgH>0\?__cdbF:!1\)\(__cdbCx\.__coldFrame\(([\w$]+),!0\)\):null,[\w$]+=__cdbCf\?Math\.round\([\w$]+\*\(\1\.width/__cdbCf\.imgW\)\)\+\1\.originX:__cdbCf===!1\?1/0:Math\.round\([\w$]+/\1\.scaleFactor\)\+\1\.originX,""",
     ),
-    rx(
-      "5d teach-step refusal text",
-      """return ([\w$]+)\.isError\?process\.platform==="linux"\?\{content:\[\{type:"text",text:JSON\.stringify\(([\w$]+)\)\},\.\.\.\1\.content\]\}:[\w$]+\(\2\):\{content:""",
-    ),
   ]
 
 # ─── main patch ─────────────────────────────────────────────────────────────
@@ -762,7 +792,7 @@ proc apply*(input: string): string =
   let original = input
   var patchesApplied = 0
   var changes = 0
-  const EXPECTED_PATCHES = 70
+  const EXPECTED_PATCHES = 59
 
   let gateSet = cuPlatformSetName(content)
   if gateSet == "":
@@ -797,6 +827,11 @@ proc apply*(input: string): string =
         &"  [FAIL] end-state marker '{mk.name}': {n} matches, expected 0 or {mk.expected} - re-audit",
       )
   if absent.len == 0:
+    if not readyInjectionInLaunchFn(content):
+      raise newException(
+        ValueError,
+        "  [FAIL] Patch 1 marker present but not at the start of the registered ready launch function in its own chunk - re-audit",
+      )
     echo &"  [OK] all {markers.len} end-state markers already present (idempotent, no change)"
     return content
   if present.len > 0:
@@ -837,16 +872,30 @@ proc apply*(input: string): string =
     # call arguments - `app.on(`ready`,(async()=>{...}))`. Allow the optional
     # `(` before the arrow; we only insert after `{`, so the extra closing paren
     # stays upstream's own.
-    let pat = re"""(app\.on\(["`]ready["`],\(?async\(\)=>\{)"""
-    let n = replaceFirst(
-      content,
-      pat,
-      proc(m: RegexMatch): string =
-        m.captures[0] & "if(process.platform===\"linux\"){" & MODE_PREAMBLE_JS &
-          sessionJs & "\n" & shareStopJs & "\n" & displayTargetJs & "\n" &
-          "if(globalThis.__cuKwinMode){" & kwinJs & "}else{" & regularJs & "}" & axJs &
-          "\n" & wlGlowJs & "\n" & consentJs & "}",
-    )
+    # v6.28899.2 moved the ready body into a named async launch function,
+    # registered through a try/catch wrapper:
+    #   app.on("ready",(()=>{AHs(pec,fec)}))  ...  async function pec(){Qzs(),...
+    # (AHs awaits pec and starts updates via fec if it throws). Find the one
+    # registration, take the launch function's name and inject at the start of
+    # its body - the same position as the old inline `async()=>{` handler.
+    # Minified names are unique per chunk only, so the definition is looked up
+    # (exactly once) inside the registration's own staged chunk part.
+    let (launchFn, rps, rpe) = readyLaunchSite(content)
+    var defs: seq[RegexMatch] = @[]
+    for m in content[rps ..< rpe].findIter(readyLaunchDefPat(launchFn, false)):
+      defs.add m
+    if defs.len != 1:
+      raise newException(
+        ValueError,
+        &"  [FAIL] ready launch function `async function {launchFn}(){{` in the registration's chunk: {defs.len} definitions, expected 1",
+      )
+    let at = rps + defs[0].matchBounds.b + 1
+    content =
+      content[0 ..< at] & "if(process.platform===\"linux\"){" & MODE_PREAMBLE_JS &
+      sessionJs & "\n" & shareStopJs & "\n" & displayTargetJs & "\n" &
+      "if(globalThis.__cuKwinMode){" & kwinJs & "}else{" & regularJs & "}" & axJs & "\n" &
+      wlGlowJs & "\n" & consentJs & "}" & content[at ..^ 1]
+    let n = (if readyInjectionInLaunchFn(content): 1 else: 0)
     if n >= 1:
       echo &"  [OK] Linux executor: injected session check + regular + kwin-wayland variants ({n} match)"
       inc changes, n
@@ -1031,6 +1080,9 @@ proc apply*(input: string): string =
   # 4.4212.0 (#293): also pass the holder just assigned (the captured right-hand
   # side of `this.exclusiveHolder=`, `e` in 4.4212.0), so the executor knows the
   # cloud session id it may poll for the turn end (js/cu_session_check.js).
+  # It also publishes the lock instance as globalThis.__cdbCuLock (Linux only),
+  # so the Settings status can say which session holds Computer Use; unset
+  # until the first acquire of the run (nobody held it yet).
   block:
     # v1.26832.0: the trailing callback became a method call (`e.nn()`) and the
     # event name a backtick literal. Capture the whole emit-and-callback tail and
@@ -1047,7 +1099,7 @@ proc apply*(input: string): string =
         content,
         pat,
         proc(m: RegexMatch): string =
-          m.captures[0] &
+          m.captures[0] & "process.platform===\"linux\"&&(globalThis.__cdbCuLock=this)," &
             "process.platform===\"linux\"&&globalThis.__linuxExecutor?.__setLockHeld?.(!0," &
             m.captures[1] &
             ").catch?.(e=>(globalThis.__cdbDiag||console.warn)(\"[linux-executor] failed to start bridge session on lock acquire\",e))," &
@@ -1145,13 +1197,7 @@ proc apply*(input: string): string =
         echo &"  [FAIL] 4e CU lock instance in the handler's chunk: {lockNames.len} matches, expected 1"
       else:
         let lockName = lockNames[0]
-        let exportPat = re(
-          """Object\.defineProperty\(exports,(["`])([A-Za-z_$][\w$]*)\1,\{enumerable:!0,get:function\(\)\{return """ &
-            escapeRe(lockName) & """\}\}\)"""
-        )
-        var exportKeys: seq[string] = @[]
-        for m in part.findIter(exportPat):
-          exportKeys.add m.captures[1]
+        let exportKeys = exportKeyFor(part, lockName)
         if exportKeys.len != 1:
           echo &"  [FAIL] 4e export getter for lock '{lockName}': {exportKeys.len} matches, expected 1"
         else:
@@ -1211,28 +1257,32 @@ proc apply*(input: string): string =
   # of the module in that body. The `(?<=[;}])` lookbehind keeps it a statement-
   # level declaration (4.4212.0: `var AB;async function ner(){...`), so the
   # injected statement never lands in expression position.
+  # Anchor (v18.57950.2+): the registration call `Zpi((async()=>{...return{resolve:X.resolveRemoteChromeSessionMode,refresh:X.refreshRemoteChromeSessionMode}}))`
+  # (was a statement-level `async function HCa(){...}` up to v18.35363.2), with a
+  # require() of the module in that body. Wrapped inline via an IIFE parameter `f`
+  # (kept free of `__cdb` prefixes so `check_cross_part_identifiers` stays clean).
   block:
     let pat =
-      re"""(?<=[;}])(async function ([\w$]+)\(\)\{([^{}]{0,400})return\{resolve:([\w$]+)\.resolveRemoteChromeSessionMode,refresh:\4\.refreshRemoteChromeSessionMode\}\})"""
+      re"""([\w$]+)\((\(?async\(\)=>\{([^{}]{0,400})return\{resolve:([\w$]+)\.resolveRemoteChromeSessionMode,refresh:\4\.refreshRemoteChromeSessionMode\}\}\)?)\)"""
     let hits = countMatches(content, pat)
     if hits != 1:
       echo &"  [FAIL] 4f session check accessor: {hits} matches, expected 1"
     else:
       let m0 = content.find(pat).get()
-      let fnName = m0.captures[1]
+      let regName = m0.captures[0]
       if "require(" notin m0.captures[2]:
-        echo &"  [FAIL] 4f session check accessor {fnName}: body does not require() the session module - re-audit"
+        echo &"  [FAIL] 4f session check accessor {regName}: body does not require() the session module - re-audit"
       else:
         let n = replaceFirst(
           content,
           pat,
           proc(m: RegexMatch): string =
             m.captures[0] &
-              "process.platform===\"linux\"&&(globalThis.__cdbRemoteSessionMode=" &
-              m.captures[1] & ");",
+              "((f=>(process.platform===\"linux\"&&(globalThis.__cdbRemoteSessionMode=f),f))(" &
+              m.captures[1] & "))",
         )
         if n == 1:
-          echo &"  [OK] 4f session check accessor: {fnName} exposed as globalThis.__cdbRemoteSessionMode on Linux (1 match)"
+          echo &"  [OK] 4f session check accessor: {regName} exposed as globalThis.__cdbRemoteSessionMode on Linux (1 match)"
           inc changes, n
           inc patchesApplied
         else:
@@ -1335,13 +1385,16 @@ proc apply*(input: string): string =
   # (Every turn end also lifts them on the CU lock release, regardless of
   # chicagoAutoUnhide: js/executor_linux.js __setLockHeld(false).)
   #
+  # v6.28899.2 reshaped the win32 arm to `{await qQt(Promise.resolve()...
+  # .then((({unhideComputerUseAppsWin32:t})=>t(e))));return}`: the win32 arm is
+  # matched loosely (one nested brace level, must name unhideComputerUseAppsWin32).
   # Anchor: the function whose body is `if(P.length!==0){if(process.platform==="win32")
   # {let{unhideComputerUseAppsWin32:..}=...}if(process.platform==="linux"){
   # let{unhideComputerUseAppsLinux:X}=...;await X(P);return}`, exactly once (the
   # export names are the stable part).
   block:
     let pat =
-      re"""(async function ([\w$]+)\(([\w$]+)\)\{if\(\3\.length!==0\)\{if\(process\.platform===(["`])win32\4\)\{let\{unhideComputerUseAppsWin32:[\w$]+\}=[^{}]{0,300}\}if\(process\.platform===\4linux\4\)\{)(let\{unhideComputerUseAppsLinux:([\w$]+)\}=[^{}]{0,300}await \6\(\3\);return\})"""
+      re"""(async function ([\w$]+)\(([\w$]+)\)\{if\(\3\.length!==0\)\{if\(process\.platform===(["`])win32\4\)\{(?:(?!\}if\(process\.platform===)[\s\S])*?unhideComputerUseAppsWin32(?:(?!\}if\(process\.platform===)[\s\S])*?return\}if\(process\.platform===\4linux\4\)\{)(let\{unhideComputerUseAppsLinux:([\w$]+)\}=[^{}]{0,300}await \6\(\3\);return\})"""
     let hits = countMatches(content, pat)
     if hits != 1:
       echo &"  [FAIL] 4h unhide routing: {hits} matches of upstream's unhide function, expected 1"
@@ -1408,8 +1461,14 @@ proc apply*(input: string): string =
     # chars (7789 in v2.42304.2), past the old 8000 cap, so the skip window is
     # 12000. The `return async(` header is still the only one within 30k
     # chars before the decl, so the wider window cannot pick another handler.
+    # v6.28899.2 split the returned handler: bindSessionContext now builds a
+    # named runner `v=async(d,p,v)=>{let y=r.isAborted?.()===!0,...` (tool name,
+    # input, abort signal) that a per-session serializer calls; the old
+    # `return async(` header is gone. The header is pinned to that 3-param runner
+    # and its `isAborted?.()===!0` first decl - the permission callbacks
+    # (`?async(e,t,n)=>{`) and the serializer (`h=async(e,t)=>{`) do not match it.
     let seedPat =
-      re"""return async\(([\w$]+),[\w$]+\)=>\{[\s\S]{0,12000}?(?:const|let|var) ([\w$]+)=([\w$]+)\?void 0:[\w$]+(?:\.[\w$]+)*\.getLastScreenshotDims\?\.\(\),([\w$]+)=new AbortController(?:,[\w$]+=setTimeout\(\(?\(\)=>\4\.abort\(\)\)?,[\w$]+\))?(?:,[\w$]+=(?:[^{},]{1,200}|\(\)=>\{(?:[^{}]|\{[^{}]{0,400}\}){1,600}\}))*,([\w$]+)=\{"""
+      re"""[\w$]+=async\(([\w$]+),[\w$]+,[\w$]+\)=>\{let [\w$]+=[\w$]+\.isAborted\?\.\(\)===!0,[\s\S]{0,12000}?(?:const|let|var) ([\w$]+)=([\w$]+)\?void 0:[\w$]+(?:\.[\w$]+)*\.getLastScreenshotDims\?\.\(\),([\w$]+)=new AbortController(?:,[\w$]+=(?:setTimeout\(\(?\(\)=>\4\.abort\(\)\)?,[\w$]+\)|[\w$]+\([\w$]+,[\w$]+,\(?[\w$]+=>\4\.abort\([\w$]+\)\)?\)))?(?:,[\w$]+=(?:[^{},]{1,200}|\(\)=>\{(?:[^{}]|\{[^{}]{0,400}\}){1,600}\}))*,([\w$]+)=\{"""
     let maybeSeed = content.find(seedPat)
     if maybeSeed.isNone:
       echo "  [FAIL] screenshot intro note: wrapper seed anchor not found"
@@ -1468,26 +1527,41 @@ proc apply*(input: string): string =
     # and is memoized there: `let o=e.dispatch??=xn(i,e.altToolModeCalls)`.
     # v2.9939.0 added `&&!e.cliInSandboxVm` to the ccd branch of isEnabled.
     # v2.19675.1 passes `{requireFreshGrowthBook:!1}` to both arms.
+    # v6.28899.2 wraps isEnabled in an SSH-host guard (`e=>!t.SV(e)&&(...)`),
+    # adds `&&!(e.cliOnSshHost===!0&&t.bjt("chicagoOnByDefault"))` to the ccd arm
+    # and gives handleToolCall a 5th param (an abort signal handed to the
+    # dispatcher when a flag is on). The signal is optional and not captured:
+    # our injection calls the dispatcher without it (upstream's no-signal path).
+    # v6.28899.2: the SSH-host guard is required and balanced, and captured
+    # (group 3, called on isEnabled's own param, group 2): it is the predicate
+    # upstream's handleToolCall preamble also denies with per call, and the
+    # Linux block mirrors that deny. Only this (v6.28899.2) shape is accepted.
     let htcStart =
-      re"""(([\w$]+)=\{[^{}]{0,80}isEnabled:[\w$]+=>(?:[\w$]+\.sessionType===["`]ccd["`]\?[\w$]+(?:\.[\w$]+)?\((?:\{[\w$]+:![01]\})?\)(?:&&![\w$]+\.[\w$]+)?:[\w$]+(?:\.[\w$]+)?\((?:\{[\w$]+:![01]\})?\)|[\w$]+\(\)),handleToolCall:async\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)=>\{)"""
-    let maybeHtc = content.find(htcStart)
-    if maybeHtc.isNone:
-      echo "  [FAIL] handleToolCall pattern: 0 matches"
-      raise newException(ValueError, "  [FAIL] handleToolCall pattern: 0 matches")
-    let htc = maybeHtc.get()
+      re"""(([\w$]+)=\{[^{}]{0,80}isEnabled:([\w$]+)=>!([\w$]+(?:\.[\w$]+)?)\(\3\)&&\([\w$]+\.sessionType===["`]ccd["`]\?[\w$]+(?:\.[\w$]+)?\((?:\{[^{}]{1,160}\})?\)(?:&&![\w$]+\.[\w$]+)?(?:&&!\([^()]{0,80}\([^()]{0,40}\)\))?(?:\|\|[\w$]+\(\3\))?:[\w$]+(?:\.[\w$]+)?\((?:\{[^{}]{1,160}\})?\)\),handleToolCall:async\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)(?:,[\w$]+)?\)=>\{)"""
+    var htcHits: seq[RegexMatch] = @[]
+    for m in content.findIter(htcStart):
+      htcHits.add m
+    if htcHits.len != 1:
+      echo &"  [FAIL] handleToolCall pattern (v6.28899.2 shape, `isEnabled:e=>!SSH(e)&&(...)`): {htcHits.len} matches, expected 1"
+      raise
+        newException(ValueError, "  [FAIL] handleToolCall pattern: not exactly 1 match")
+    let htc = htcHits[0]
     let objName = htc.captures[1]
-    let stateParam = htc.captures[2]
-    let toolNameParam = htc.captures[3]
-    let inputParam = htc.captures[4]
-    let sessionParam = htc.captures[5]
+    let sshFn = htc.captures[3]
+    let stateParam = htc.captures[4]
+    let toolNameParam = htc.captures[5]
+    let inputParam = htc.captures[6]
+    let sessionParam = htc.captures[7]
     let injectPos = htc.matchBounds.b + 1
 
     # Capture the WHOLE dispatcher-init expression (not just its factory name) so
     # the teach-mode forward reuses upstream's own memoization verbatim, whatever
     # extra arguments the factory grows.
+    # v6.28899.2 puts up to two signal decls between the dispatcher and the
+    # save_to_disk destructure (`l=a&&t.e8()?a:void 0,u=l?(e,t)=>c(e,t,l):c`).
     let afterBrace = content[injectPos ..< min(injectPos + 2000, content.len)]
     let dispatcherPat =
-      re"""(?:const|let|var) [\w$]+=((?:[\w$]+\.[\w$]+\?\?=)?[\w$]+\([^()]{0,120}\)),\{save_to_disk:"""
+      re"""(?:const|let|var) [\w$]+=((?:[\w$]+\.[\w$]+\?\?=)?[\w$]+\([^()]{0,120}\))(?:,[\w$]+=[^{};]{0,200}?)?,\{save_to_disk:"""
     let maybeDispatcher = afterBrace.find(dispatcherPat)
     if maybeDispatcher.isNone:
       echo "  [FAIL] handleToolCall dispatcher not found"
@@ -1504,7 +1578,71 @@ proc apply*(input: string): string =
       raise newException(
         ValueError, "  [FAIL] handleToolCall dispatcher does not take the session param"
       )
+    # The per-call SSH-host deny upstream's preamble runs first thing:
+    #   if(t.ojt())return s(t.Y6);if(t.SV(i))return t.QHt.info(`[cu] ${o} \u2192
+    #   deny (CLI on an SSH host)`),s(st);
+    # Same predicate on the same session param, exactly once in the handler,
+    # its refusal text a string constant of the same chunk part, and the
+    # predicate `function P(e){return e.cliOnSshHost===!0&&F()}`.
+    let sshEsc = escapeRe(sshFn)
+    let handlerHead = content[injectPos ..< min(injectPos + 1500, content.len)]
+    let sshDenyPat = re(
+      "if\\(" & sshEsc & "\\(" & escapeRe(sessionParam) &
+        """\)\)return [\w$]+(?:\.[\w$]+)*\.info\(`\[cu\] \$\{[\w$]+\} \\u2192 deny \(CLI on an SSH host\)`\),[\w$]+\(([\w$]+)\);"""
+    )
+    var sshDenies: seq[RegexMatch] = @[]
+    for m in handlerHead.findIter(sshDenyPat):
+      sshDenies.add m
+    if sshDenies.len != 1:
+      raise newException(
+        ValueError,
+        &"  [FAIL] handleToolCall per-call SSH-host deny (`if({sshFn}({sessionParam}))return ...deny (CLI on an SSH host)...,s(T);`): {sshDenies.len} matches in the handler, expected 1 - re-audit",
+      )
+    let sshText = sshDenies[0].captures[0]
+    let (hps, hpe) = partSpan(content, injectPos)
+    let hPart = content[hps ..< hpe]
+    let textDefs = countMatches(
+      hPart,
+      re(
+        "(?<![\\w$.])" & escapeRe(sshText) &
+          "=[\"`]Computer use is not available in this session because this session's Claude Code runs on another computer over SSH\\."
+      ),
+    )
+    var sshDefOk = false
+    let dot = sshFn.find('.')
+    if dot > 0:
+      let sshFile = requiredChunk(hPart, sshFn[0 ..< dot])
+      let sshTarget =
+        if sshFile == "":
+          ""
+        else:
+          namedPart(content, sshFile)
+      let sshLocal = exportTarget(sshTarget, sshFn[dot + 1 ..^ 1])
+      sshDefOk =
+        sshLocal != "" and
+        countMatches(
+          sshTarget,
+          re(
+            "function " & escapeRe(sshLocal) &
+              """\(([\w$]+)\)\{return \1\.cliOnSshHost===!0&&[\w$]+\(\)\}"""
+          ),
+        ) == 1
+    if textDefs != 1 or not sshDefOk:
+      raise newException(
+        ValueError,
+        &"  [FAIL] handleToolCall SSH-host deny: refusal text {sshText} ({textDefs} definitions) or predicate {sshFn} (`return e.cliOnSshHost===!0&&F()`: {sshDefOk}) not as expected - re-audit",
+      )
+    let sshDenyJs =
+      "/*__cdbSshDeny*/if(" & sshFn & "(" & sessionParam &
+      ")){(globalThis.__cdbDiag||console.log)(\"[claude-cu] tool call denied: this session's Claude Code runs on another computer over SSH\");return{isError:!0,content:[{type:\"text\",text:" &
+      sshText & "}]}}"
     var handlerJs = LINUX_HANDLER_INJECTION_JS.strip()
+    if handlerJs.count("/*__CDB_SSH_DENY__*/") != 1:
+      raise newException(
+        ValueError,
+        "  [FAIL] js/cu_handler_injection.js: SSH deny marker not exactly once",
+      )
+    handlerJs = handlerJs.replace("/*__CDB_SSH_DENY__*/", sshDenyJs)
     handlerJs = handlerJs.replace("__SELF__", objName)
     handlerJs = handlerJs.replace("__MAKE_DISPATCH__", dispatcher)
     handlerJs = handlerJs.replace("__STATE__", stateParam)
@@ -1516,7 +1654,7 @@ proc apply*(input: string): string =
       "if(process.platform===\"linux\"&&!globalThis.__cuKwinMode){",
     )
     content = content[0 ..< injectPos] & handlerJs & content[injectPos ..^ 1]
-    echo "  [OK] handleToolCall: regular-mode hybrid dispatch (gated; kwin-wayland falls through to upstream)"
+    echo &"  [OK] handleToolCall: regular-mode hybrid dispatch (gated; kwin-wayland falls through to upstream), per-call SSH-host deny {sshFn}({sessionParam}) mirrored"
     inc changes
     inc patchesApplied
 
@@ -1589,38 +1727,6 @@ proc apply*(input: string): string =
     inc changes
     inc patchesApplied
 
-  var overlayVarOpt: Option[string]
-
-  # ── Patch 7b (kwin-wayland): teach overlay bridge-backed init ──────────
-  block:
-    let markerIdx = findStringMarker(content, "[cu-teach] controller initialized")
-    if markerIdx == -1:
-      echo "  [FAIL] teach overlay controller marker: not found"
-    else:
-      let fnInfoOpt = findFunctionBeforeMarker(content, markerIdx)
-      if fnInfoOpt.isNone:
-        echo "  [FAIL] teach overlay controller init header: not found"
-      else:
-        let fnInfo = fnInfoOpt.get
-        let headerPat = re"""^function [\w$]+\(([\w$]+),([\w$]+)\)\{$"""
-        let headerMatch = fnInfo.header.find(headerPat)
-        let bodyOK =
-          fnInfo.body.contains(re"""\.on\(["`]teachModeChanged["`]""") and
-          fnInfo.body.contains(re"""\.on\(["`]teachStepRequested["`]""")
-        if headerMatch.isNone or not bodyOK:
-          echo "  [FAIL] teach overlay controller init function shape: unexpected"
-        else:
-          let manager = headerMatch.get().captures[0]
-          let mainWindow = headerMatch.get().captures[1]
-          let injected =
-            &"if(process.platform===\"linux\"&&globalThis.__linuxExecutor?.__initTeachController){{globalThis.__linuxExecutor.__initTeachController({manager},{mainWindow});return;}}"
-          content =
-            content[0 .. fnInfo.headerEnd] & injected &
-            content[fnInfo.headerEnd + 1 ..^ 1]
-          echo "  [OK] teach overlay controller: Linux bridge-backed init"
-          inc changes
-          inc patchesApplied
-
   # ── Patch 7c (kwin-wayland): side-panel bridge-backed init ─────────────
   block:
     let markerIdx = findStringMarker(content, "[cu-side-panel] initialized")
@@ -1648,196 +1754,11 @@ proc apply*(input: string): string =
           inc changes
           inc patchesApplied
 
-  # ── Patch 7d (kwin-wayland): teach mode on KDE Wayland ────────────────
-  # Upstream turns teach mode off on every Wayland session: its overlay is an
-  # Electron click-through window (4.23118.1, k6x_9PBk):
-  #   Z2r=!WO()                          CLICK_THROUGH_WINDOWS
-  #   function t3r(){return Z2r?f4r()?!0:(e3r??=wx(EU,"teachModeEnabled",!0,O()),e3r):!1}
-  #                                      getChicagoTeachModeEnabled
-  # so in kwin mode the teach tools were never listed (session server tool
-  # builder `teachMode:t.iF()`, local agent `hn=dn&&t.iF()`) and 7b's
-  # bridge-backed teach controller never ran. The KWin executor draws teach
-  # steps through kwin-portal-bridge's own overlay and says so with
-  # `__teachOverlay: true` (js/executor_linux.js). The first term becomes
-  # `Z2r || (Linux && kwin mode && that flag)`; the rest of the getter (the
-  # override and the server-side teachModeEnabled value) is kept verbatim.
-  # Anchor: the getter, exactly once. Cross-checks: its first term is
-  # CLICK_THROUGH_WINDOWS (namespace key, once) and is defined once as
-  # `=!M()` with M the XDG_SESSION_TYPE Wayland check.
-  block:
-    let pat =
-      re"""function ([\w$]+)\(\)\{return ([\w$]+)\?([\w$]+)\(\)\?!0:\(([\w$]+)\?\?=([\w$]+)\(([\w$]+),["'`]teachModeEnabled["'`],!0,([\w$]+)\(\)\),\4\):!1\}"""
-    var hits: seq[RegexMatch] = @[]
-    for m in content.findIter(pat):
-      hits.add m
-    if hits.len != 1:
-      echo &"  [FAIL] 7d teach gate (`function G(){{return C?O()?!0:(v??=r(n,\"teachModeEnabled\",!0,o()),v):!1}}`): {hits.len} matches, expected 1"
-    else:
-      let fnName = hits[0].captures[0]
-      let ct = hits[0].captures[1]
-      let ctEsc = escapeRe(ct)
-      let keyHits =
-        countMatches(content, re("""CLICK_THROUGH_WINDOWS:\(\)=>""" & ctEsc & "[,}]"))
-      let defPat = re("(?<![\\w$.])" & ctEsc & """=!([\w$]+)\(\)""")
-      var defs: seq[string] = @[]
-      for m in content.findIter(defPat):
-        defs.add m.captures[0]
-      if keyHits != 1:
-        echo &"  [FAIL] 7d teach gate {fnName}: {ct} is not CLICK_THROUGH_WINDOWS ({keyHits} namespace keys, expected 1) - re-audit"
-      elif defs.len != 1 or waylandPredicateDefs(content, defs[0]) != 1:
-        echo &"  [FAIL] 7d teach gate {fnName}: {ct} is not defined once as `=!M()` with M the XDG_SESSION_TYPE Wayland check ({defs.len} definitions) - re-audit"
-      else:
-        let n = replaceFirst(
-          content,
-          pat,
-          proc(m: RegexMatch): string =
-            let whole = m.match
-            let head = "function " & m.captures[0] & "(){return " & m.captures[1] & "?"
-            "function " & m.captures[0] & "(){return(" & m.captures[1] &
-              "||/*__cdbTeachKwin*/process.platform===\"linux\"&&globalThis.__cuKwinMode===!0&&globalThis.__linuxExecutor?.__teachOverlay===!0)?" &
-              whole[head.len ..^ 1],
-        )
-        if n == 1:
-          echo &"  [OK] 7d teach gate: {fnName}() also on in kwin mode with the bridge's teach overlay ({ct} = !{defs[0]}(), 1 match)"
-          inc changes
-          inc patchesApplied
-        else:
-          echo "  [FAIL] 7d teach gate: replacement did not apply"
-
-  # ── Patch 8: teach overlay mouse — tooltip-bounds polling on Linux ─────
-  var overlayVar: string
-  block:
-    let overlayVarPat =
-      re"""([\w$]+)\.setAlwaysOnTop\(!0,["`]screen-saver["`]\),\1\.setFullScreenable\(!1\),\1\.setIgnoreMouseEvents\(!0,\{forward:!0\}\)"""
-    let maybeOV = content.find(overlayVarPat)
-    if maybeOV.isNone:
-      echo "  [FAIL] teach overlay mouse: overlay variable pattern not found"
-    else:
-      overlayVar = maybeOV.get().captures[0]
-      overlayVarOpt = some(overlayVar)
-      let oldInit = overlayVar & ".setIgnoreMouseEvents(!0,{forward:!0})"
-      let newInit =
-        "(process.platform===\"linux\"?(" & overlayVar &
-        ".setIgnoreMouseEvents=function(){},globalThis.__isVM&&" & overlayVar &
-        ".setOpacity(.15)):" & overlayVar & ".setIgnoreMouseEvents(!0,{forward:!0}))"
-      if replaceLiteralFirst(content, oldInit, newInit) == 1:
-        echo &"  [OK] teach overlay mouse: tooltip-bounds polling for Linux ({overlayVar})"
-        inc changes
-        inc patchesApplied
-      else:
-        echo "  [FAIL] teach overlay mouse: replacement failed"
-
-  # ── Patch 9a: neutralize setIgnoreMouseEvents in yJt ───────────────────
-  if overlayVarOpt.isSome:
-    block:
-      let pat =
-        re"""(function [\w$]+\([\w$]+,[\w$]+\)\{)([\w$]+)(\.setIgnoreMouseEvents\(!0,\{forward:!0\}\))"""
-      let n = replaceFirst(
-        content,
-        pat,
-        proc(m: RegexMatch): string =
-          let fnHead = m.captures[0]
-          let vvar = m.captures[1]
-          let rest = m.captures[2]
-          &"{fnHead}(process.platform!==\"linux\"&&{vvar}{rest})",
-      )
-      if n >= 1:
-        echo "  [OK] teach overlay: neutralized setIgnoreMouseEvents in show handler (yJt) for Linux"
-        inc changes
-        inc patchesApplied
-      else:
-        echo "  [FAIL] teach overlay: yJt pattern not found"
-
-    # ── Patch 9b: neutralize setIgnoreMouseEvents in SUn ─────────────────
-    # v1.26832.0 replaced the raw IPC channel send in the "working" handler
-    # (`<ov>.webContents.send("cu-teach:working")`) with a typed dispatcher call
-    # (`<ns>.getDispatcher(<ov>.webContents)?.dispatchWorking()`); the channel
-    # string "cu-teach:working" no longer exists anywhere in the bundle. The
-    # dispatch call is what now discriminates this site from the overlay-creation
-    # site, which shares the identical setIgnoreMouseEvents prefix.
-    block:
-      let ov = overlayVarOpt.get
-      let sunPat = re(
-        escapeRe(ov) & r"\.setIgnoreMouseEvents\(!0,\{forward:!0\}\)," &
-          r"([\w$]+(?:\.[\w$]+)*\.getDispatcher\(" & escapeRe(ov) &
-          r"\.webContents\)\?\.dispatchWorking\(\))"
-      )
-      let sunCount = replaceFirst(
-        content,
-        sunPat,
-        proc(m: RegexMatch): string =
-          "(process.platform!==\"linux\"&&" & ov &
-            ".setIgnoreMouseEvents(!0,{forward:!0}))," & m.captures[0],
-      )
-      if sunCount == 1:
-        echo "  [OK] teach overlay: neutralized setIgnoreMouseEvents in working handler (SUn) for Linux"
-        inc changes
-        inc patchesApplied
-      else:
-        echo "  [FAIL] teach overlay: SUn pattern not found"
-
-  # ── Patch 10: teach overlay VM-aware transparency ──────────────────────
-  block:
-    # Python walks ALL matches and picks the first whose 80-byte prefix contains "workArea".
-    let pat =
-      re"""(=new [\w$]+\.BrowserWindow\(\{[^}]*?)transparent:!0([^}]*?)backgroundColor:(["`])#00000000\3"""
-    var applied = false
-    for m in content.findIter(pat):
-      let matchStart = m.matchBounds.a
-      let preStart = max(0, matchStart - 80)
-      let before = content[preStart ..< matchStart]
-      if before.contains("workArea"):
-        let bounds = m.matchBounds
-        let old = content[bounds.a .. bounds.b]
-        let quote = content[m.captureBounds[2]]
-        var newS = old
-        newS = newS.replace("transparent:!0", "transparent:!globalThis.__isVM")
-        newS = newS.replace(
-          "backgroundColor:" & quote & "#00000000" & quote,
-          "backgroundColor:globalThis.__isVM?\"#000000\":\"#00000000\"",
-        )
-        # Single literal replacement
-        discard replaceLiteralFirst(content, old, newS)
-        echo "  [OK] teach overlay: VM-aware transparency (transparent on native, dark backdrop on VMs)"
-        inc changes
-        inc patchesApplied
-        applied = true
-        break
-    if not applied:
-      echo "  [FAIL] teach overlay transparency pattern not found"
-
   # ── Patches 10b1-10b5: the selected display reaches upstream as an Electron id
-  # Upstream's overlay display resolver (4.23118.1 names):
-  #   function xui(e){return e===null?u.screen.getPrimaryDisplay():
-  #     u.screen.getAllDisplays().find((t=>t.id===e))??u.screen.getPrimaryDisplay()}
-  # takes Electron display ids: the macOS executor's display ids are Electron
-  # ids. The Linux executor's are list indexes (the session's
-  # cuSelectedDisplayId, a screenshot's displayId), so they never matched and
-  # every overlay sat on Electron's primary. The resolver also receives REAL
-  # Electron ids (the main window's display, upstream's fallback), and on
-  # EDID-less X11 outputs Electron ids are small integers too, so the resolver
-  # cannot tell the two apart. The selected id is translated where it ENTERS
-  # the overlay code instead (DID_HEAD -> js/cu_linux_executor.js
-  # __cdbCuElectronDisplayId); the resolver and its main-window fallback stay
-  # byte-unchanged. The entries, every caller checked:
-  #   10b1 glow setter from cuSelectedDisplayChanged: Jvo(sid,id) (its three
-  #        registrations: two session managers' cuSelectedDisplayChanged and
-  #        the remote-tools callback FOa)
-  #   10b2 glow setter at lock: Yvo's cuLockChanged `let r=e(n)` (the session's
-  #        cuSelectedDisplayId ?? store ?? remote host), BEFORE the fallback
-  #   10b3 teach setter at teach start: `let n=e.getSession(t)?.cuSelectedDisplayId`
-  #   10b4 teach setter from cuSelectedDisplayChanged
-  #   10b5 the screenshot target label: Nui's `xui(e.displayId??null)`
-  # The glow setter (Wvo) and teach setter (Oyo) have no other callers.
-  # v5.1231.0 added a drawn-cursor redraw after the glow setter's setBounds:
-  #   function UUo(e){VUo=e??null,M7&&!M7.isDestroyed()&&(M7.setBounds(HUo().bounds),FQa())}
-  # (FQa repaints the pointer upstream draws in the glow, see 10d). Either
-  # shape is accepted; the selected id still enters through the same callers.
+  # (10b3/10b4 removed with Teach Mode in v18.19841.1.)
   block:
     let glowSetterRe =
       re"""function ([\w$]+)\(([\w$]+)\)\{[\w$]+=\2\?\?null,([\w$]+)&&!\3\.isDestroyed\(\)&&(?:\3\.setBounds\([\w$]+\(\)\.bounds\)|\(\3\.setBounds\([\w$]+\(\)\.bounds\),[\w$]+\(\)\))\}"""
-    let teachSetterRe =
-      re"""function ([\w$]+)\(([\w$]+)\)\{[\w$]+=\2\?\?null;let ([\w$]+)=[\w$]+\(\);\3&&\3\.setBounds\([\w$]+\(\)\.workArea\)\}"""
     let resolverRe =
       re"""function ([\w$]+)\(([\w$]+)\)\{return \2===null\?[\w$]+\.screen\.getPrimaryDisplay\(\):[\w$]+\.screen\.getAllDisplays\(\)\.find\(\(?([\w$]+)\)?=>\3\.id===\2\)?\)\?\?[\w$]+\.screen\.getPrimaryDisplay\(\)\}"""
     proc onlyName(c: string, pat: Regex, what: string): string =
@@ -1853,14 +1774,9 @@ proc apply*(input: string): string =
       content, glowSetterRe,
       "glow setter `function W(e){H=e??null,j&&!j.isDestroyed()&&(j.setBounds(U().bounds),R())}`",
     )
-    let teachSetter = onlyName(
-      content, teachSetterRe,
-      "teach setter `function O(e){T=e??null;let t=L();t&&t.setBounds(k().workArea)}`",
-    )
     let resolver = onlyName(content, resolverRe, "overlay display resolver")
-    if glowSetter != "" and teachSetter != "" and resolver != "":
+    if glowSetter != "" and resolver != "":
       let g = escapeRe(glowSetter)
-      let t = escapeRe(teachSetter)
       let r = escapeRe(resolver)
       # (label, pattern, rebuild from captures)
       type Site = tuple[label: string, pat: Regex, build: proc(m: RegexMatch): string]
@@ -1884,25 +1800,6 @@ proc apply*(input: string): string =
                 m.captures[2],
           ),
           (
-            "10b3 teach display at teach start",
-            re(
-              r"let ([\w$]+)=([\w$]+\.getSession\([\w$]+\)\?\.cuSelectedDisplayId);(\1===void 0&&([\w$]+)&&!\4\.isDestroyed\(\)&&\(\1=[\w$]+\.screen\.getDisplayMatching\(\4\.getBounds\(\)\)\.id\)," &
-                t & r"\(\1\))"
-            ),
-            proc(m: RegexMatch): string =
-              "let " & m.captures[0] & "=" & DID_HEAD & m.captures[1] & ");" &
-                m.captures[2],
-          ),
-          (
-            "10b4 teach display switch",
-            re(
-              r"(\.on\([""`]cuSelectedDisplayChanged[""`],\(\(\{sessionId:([\w$]+),displayId:([\w$]+)\}\)=>\{\2===[\w$]+&&" &
-                t & r"\()\3\)\}\)\)"
-            ),
-            proc(m: RegexMatch): string =
-              m.captures[0] & DID_HEAD & m.captures[2] & "))}))",
-          ),
-          (
             "10b5 target label display",
             re(
               r"(function [\w$]+\(([\w$]+)\)\{if\(\2\.mode===[""`]app[""`]\)return \2\.displayName;let [\w$]+=" &
@@ -1921,7 +1818,7 @@ proc apply*(input: string): string =
           continue
         let n = replaceFirst(content, site.pat, site.build)
         if n == 1:
-          echo &"  [OK] {site.label}: Linux display id -> Electron id (glow {glowSetter}, teach {teachSetter}, resolver {resolver}; 1 match)"
+          echo &"  [OK] {site.label}: Linux display id -> Electron id (glow {glowSetter}, resolver {resolver}; 1 match)"
           inc changes
           inc patchesApplied
         else:
@@ -1981,8 +1878,8 @@ proc apply*(input: string): string =
 
   # ── Patch 10d: upstream's drawn pointer for the Linux executor ─────────
   # v5.1231.0 can draw its own pointer in the glow window (GrowthBook flag
-  # 1916550538): with the flag on the glow show swaps the pulsing glow for a
-  # thin rim and places an arrow at screen.getCursorScreenPoint()
+  # 1916550538): with the flag on the glow show adds an arrow, placed at
+  # screen.getCursorScreenPoint(), to its rim
   #   r=(e?.claudeHasThePointer??!0)&&toi(); ... r?NQa(e,NUo):PQa()
   # Upstream's executors move that arrow through the object its factory
   # returns (5.1231.2 names):
@@ -2080,8 +1977,9 @@ proc apply*(input: string): string =
   # and then upstream's body is skipped (it would draw nothing); false runs
   # upstream's own body unchanged (X11, macOS/Windows, Wayland rows without
   # the overlay, watch-record outside a lock). It gets upstream's options, its
-  # display getter (HUo) and its drawn-cursor flag decision (toi, flag
-  # 1916550538), so look and display are upstream's own decisions. 10f / 10g
+  # display getter (HUo), its drawn-cursor flag decision (toi, flag
+  # 1916550538) and a thunk of its presence decision (below), so look, display
+  # and whether the arrow glides are upstream's own decisions. 10f / 10g
   # call the module first in the hide and display setter; upstream's bodies
   # still run (no window exists on Wayland, so they do nothing there). 10h
   # exposes upstream's glide planner (rQa: the arc, tilt and lift frames its
@@ -2093,9 +1991,21 @@ proc apply*(input: string): string =
   # handler; the display setter twice) and the one cross-chunk show caller
   # passes claudeHasThePointer:!1; the planner is the one the drawn-pointer
   # factory (10d) calls with its interpolated position.
+  # Presence: the show's last decl is whether somebody is at this computer
+  # (19.9903.0 `a=(r||!!i)&&Sur()`, 6.28899.2 `i=r&&kGs()`; Sur is true when
+  # the user is here, presence is unreadable, or they were last seen within
+  # 5 min). Upstream passes it to its drawn pointer's activation
+  # (`zlr(e,sur,a,i)`), whose glideTo glides only when it is true and
+  # otherwise jumps (wait 0). 10e hands the module the very same decls,
+  # verbatim, as a thunk `()=>{let n=...,a=(r||!!i)&&Sur();return a}`, so the
+  # bit is upstream's own expression, evaluated once per show on our path
+  # (upstream's body, which would evaluate it, is skipped there). Anchors: the
+  # presence decl is required, its function answers `e==="here"&&...`, and the
+  # body passes it as the activation's third argument, which that function
+  # stores for its factory's glideTo.
   block:
     let showPat =
-      re"""(function ([\w$]+)\(([\w$]+)\)\{)(if\(!([\w$]+)\|\|process\.platform==="linux"&&globalThis\.__cdbCuGlowOff\?\.\(\)===!0\)return Promise\.resolve\(\);([\w$]+)&&=\(clearTimeout\(\6\),null\);let ([\w$]+)=\+\+([\w$]+);([\w$]+)\(!0\);let [\w$]+=\3\?\.showBadge\?\?!0,[\w$]+=\(\3\?\.claudeHasThePointer\?\?!0\)&&([\w$]+)\(\);)"""
+      re"""(function ([\w$]+)\(([\w$]+)\)\{)(if\(!([\w$]+)\|\|process\.platform==="linux"&&globalThis\.__cdbCuGlowOff\?\.\(\)===!0\)return Promise\.resolve\(\);([\w$]+)&&=\(clearTimeout\(\6\),null\);let ([\w$]+)=\+\+([\w$]+);([\w$]+)\(!0\);let ([\w$]+=\3\?\.showBadge\?\?!0,([\w$]+)=\(\3\?\.claudeHasThePointer\?\?!0\)&&([\w$]+)\(\)(?:,[\w$]+=\3\?\.claudeHasThePointer\?\?!0\?[\w$]+\(\):void 0)?,([\w$]+)=\(?\g{11}(?:\|\|!![\w$]+\))?&&([\w$]+)\(\));)"""
     var shows: seq[RegexMatch] = @[]
     for m in content.findIter(showPat):
       shows.add m
@@ -2119,12 +2029,54 @@ proc apply*(input: string): string =
       let param = sm.captures[2]
       let gen = sm.captures[7]
       let busy = sm.captures[8]
-      let flagFn = sm.captures[9]
+      let decls = sm.captures[9]
+      let flagFn = sm.captures[11]
+      let presVar = sm.captures[12]
+      let presFn = sm.captures[13]
       let resolver = resolvers[0]
       let body = content[sm.matchBounds.a ..< min(content.len, sm.matchBounds.a + 2500)]
+      # The presence function, and the activation that hands its result to
+      # the drawn pointer's glideTo.
+      let presOk =
+        countMatches(
+          content,
+          re(
+            "function " & escapeRe(presFn) &
+              """\(\)\{let ([\w$]+)=[\w$]+\(\);return \1==="here"&&"""
+          ),
+        ) == 1
+      let actRe = re(
+        "\\?([\\w$]+)\\([\\w$]+,[\\w$]+," & escapeRe(presVar) &
+          "(?:,[\\w$]+)?\\):[\\w$]+\\(\\)"
+      )
+      var actFn = ""
+      var actHits = 0
+      for m in body.findIter(actRe):
+        inc actHits
+        actFn = m.captures[0]
+      var actState = ""
+      var actDefs = 0
+      if actHits == 1:
+        for m in content.findIter(
+          re(
+            "function " & escapeRe(actFn) &
+              """\(([\w$]+),[\w$]+,([\w$]+)(?:,[\w$]+)?\)\{[\w$]+=\1,([\w$]+)=\2[,}]"""
+          )
+        ):
+          inc actDefs
+          actState = m.captures[2]
+      let actOk =
+        actHits == 1 and actDefs == 1 and
+        countMatches(
+          content,
+          re(
+            "glideTo:[\\w$]+\\(0,\\(\\([\\w$]+,[\\w$]+\\)=>\\{[\\s\\S]{0,400}?let [\\w$]+=" &
+              escapeRe(actState) & "&&"
+          ),
+        ) == 1
       # The getter the show sizes its window with, the window it shows.
       let boundsRe =
-        re"""\(([\w$]+)\.isDestroyed\(\)\|\|\(\1\.setBounds\(([\w$]+)\(\)\.bounds\),\1\.isVisible\(\)\|\|\1\.showInactive\(\)"""
+        re"""\(([\w$]+)\.isDestroyed\(\)\|\|\(\1\.setBounds\(([\w$]+)\(\)\.bounds\),(?:\1\.isVisible\(\)\|\||!\1\.isVisible\(\)&&[\w$]+===0&&)\1\.showInactive\(\)"""
       var getter = ""
       var boundsHits = 0
       for m in body.findIter(boundsRe):
@@ -2160,17 +2112,16 @@ proc apply*(input: string): string =
             """\(\)\.catch\(\(?[\w$]+\)?=>\{?[\w$]+\.warn\(["'`]\[cu-glow\] showGlow failed"""
         ),
       )
-      # Its export key, and the one namespace call through it (watch-record).
-      var exportKey = ""
-      var exportHits = 0
-      for m in content.findIter(
-        re(
-          """Object\.defineProperty\(exports,"([\w$]+)",\{enumerable:!0,get:function\(\)\{return """ &
-            escapeRe(showFn) & "\\}\\}\\)"
-        )
-      ):
-        inc exportHits
-        exportKey = m.captures[0]
+      # Its export key (scoped to showFn's chunk), and the one namespace call through it (watch-record).
+      let (sps, spe) = partSpan(content, sm.matchBounds.a)
+      let showPart = content[sps ..< spe]
+      let exportKeys = exportKeyFor(showPart, showFn)
+      let exportHits = exportKeys.len
+      let exportKey =
+        if exportHits == 1:
+          exportKeys[0]
+        else:
+          ""
       let watchCall =
         if exportKey == "":
           0
@@ -2186,6 +2137,10 @@ proc apply*(input: string): string =
         echo &"  [FAIL] 10e glow show {showFn}: its display getter is not `function G(){{return {resolver}(X)}}` ({boundsHits} setBounds sites, getter '{getter}') - re-audit"
       elif not flagOk:
         echo &"  [FAIL] 10e glow show {showFn}: {flagFn}() is not the flag 1916550538 decision ({flagHits} definitions) - re-audit"
+      elif not presOk:
+        echo &"  [FAIL] 10e glow show {showFn}: {presFn}() is not the presence decision (`function P(){{let e=X();return e===\"here\"&&...`) - re-audit"
+      elif not actOk:
+        echo &"  [FAIL] 10e glow show {showFn}: presence {presVar} does not reach the drawn pointer's glideTo ({actHits} activation calls `A(e,c,{presVar})`, {actDefs} definitions of '{actFn}' storing it, state '{actState}') - re-audit"
       elif callers(content, showFn) != 1 or lockCall != 1:
         echo &"  [FAIL] 10e glow show {showFn}: {callers(content, showFn)} direct callers ({lockCall} lock-handler calls), expected the lock handler only - re-audit"
       elif exportHits != 1 or watchCall != 1:
@@ -2197,11 +2152,11 @@ proc apply*(input: string): string =
           proc(m: RegexMatch): string =
             m.captures[0] &
               "if(process.platform===\"linux\"&&globalThis.__cdbCuWlGlow?.show?.(" &
-              param & "," & getter & "," & flagFn & ")===!0)return Promise.resolve();" &
-              m.captures[3],
+              param & "," & getter & "," & flagFn & ",()=>{let " & decls & ";return " &
+              presVar & "})===!0)return Promise.resolve();" & m.captures[3],
         )
         if n == 1:
-          echo &"  [OK] 10e glow show {showFn}: Wayland overlay rows go to js/cu_wl_glow.js (getter {getter}, flag {flagFn}; 1 match)"
+          echo &"  [OK] 10e glow show {showFn}: Wayland overlay rows go to js/cu_wl_glow.js (getter {getter}, flag {flagFn}, presence {presFn} via {actFn}; 1 match)"
           inc changes
           inc patchesApplied
         else:
@@ -2400,8 +2355,26 @@ proc apply*(input: string): string =
     # with `if(!_W())return!1;`), so the Linux branch keeps it: an admin's
     # `computerUseEnabled:false` turns Computer Use off on Linux as it does on
     # macOS/Windows. Only the platform/rollout/chicagoEnabled parts stay forced.
+    # v6.28899.2 adds a fourth gate after the HIPAA one:
+    #   function PP(e={}){return!AN()||!CP()||Jf()||lGr()?!1:NP(e)&&jf("chicagoEnabled")}
+    #   function lGr(){return!BWr()||zWr()&&ZD()}
+    # BWr: the server's allowed-apps flag value (947159281) is readable; zWr: it
+    # has an entry; ZD: the XDG_SESSION_TYPE Wayland check. So an unreadable
+    # allowed-apps value turns CU off everywhere, and a server allowed-apps list
+    # turns it off on Wayland (upstream cannot enforce the list there). It is
+    # server policy like the managed key and the HIPAA gate. On Linux it fails
+    # CLOSED on every session: our regular-mode Linux block (Patch 6) does not
+    # enforce the org's allowed-apps list on X11 (it never asks upstream's
+    # isOutsideAllowedApps), so a list must not leave X11 with Computer Use
+    # while upstream turns Wayland off. The Linux branch therefore takes the
+    # readable / has-an-entry readers out of the asserted gate and requires
+    # `R()&&!E()` (readable and no entry) instead of upstream's `!L()`. The gate
+    # is matched optionally (group 5, older v5 shapes have none); its shape is
+    # asserted (`function L(){return!R()||E()&&W()}`, W the Wayland check,
+    # R `return S().readable`, E `return S().value!==NONE`, one reader S), so a
+    # changed upstream rule fails the build.
     let patV5 =
-      re"""(function [\w$]+\(([\w$]+)=\{\}\)\{)return![\w$]+(?:\.[\w$]+)*\(\)\|\|!([\w$]+)\(\)\|\|([\w$]+)\(\)\?!1:[\w$]+\(\2\)&&[\w$]+(?:\.[\w$]+)*\(["'`]chicagoEnabled["'`]\)\}"""
+      re"""(function [\w$]+\(([\w$]+)=\{\}\)\{)return![\w$]+(?:\.[\w$]+)*\(\)\|\|!([\w$]+)\(\)\|\|([\w$]+)\(\)(?:\|\|([\w$]+)\(\))?\?!1:[\w$]+\(\2\)&&[\w$]+(?:\.[\w$]+)*\(["'`]chicagoEnabled["'`]\)\}"""
     let patV19675 =
       re"""(function [\w$]+\(([\w$]+)=\{\}\)\{)return![\w$]+(?:\.[\w$]+)*\(\)\|\|([\w$]+)\(\)\?!1:[\w$]+\(\2\)&&[\w$]+(?:\.[\w$]+)*\(["'`]chicagoEnabled["'`]\)\}"""
     let patV46388 =
@@ -2423,7 +2396,8 @@ proc apply*(input: string): string =
       echo &"  [FAIL] 11 isEnabled gate: {v5Hits.len} v5 shapes, expected 1 - re-audit"
     elif v5Hits.len == 1:
       # The middle gate must be the managed computerUseEnabled check:
-      # `function M(){return ...||R()!==!1}` with R reading the key.
+      # `function M(){return ...||R()!==!1}` with R reading the key
+      # (v6.28899.2: the reader passes the key, `_Xt("computerUseEnabled")`).
       let managed = v5Hits[0].captures[2]
       var readers: seq[string] = @[]
       for d in content.findIter(
@@ -2439,11 +2413,136 @@ proc apply*(input: string): string =
           content,
           re(
             "function " & escapeRe(readers[0]) &
-              """\(\)\{let\{value:[\w$]+,errors:[\w$]+\}=[\w$]+\(\);return [\w$]+\([\w$]+,"computerUseEnabled"\)"""
+              """\(\)\{let\{value:[\w$]+,errors:[\w$]+\}=[\w$]+\((?:["`]computerUseEnabled["`])?\);return [\w$]+\([\w$]+,["`]computerUseEnabled["`]\)"""
           ),
         ) == 1
+      var allowGate = ""
+      var allowReadable = ""
+      var allowHasEntry = ""
+      var allowReader = ""
+      var allowWayland = ""
+      var allowOk = true
+      if v5Hits[0].captures.contains(4):
+        allowGate = v5Hits[0].captures[4]
+        var gates: seq[RegexMatch] = @[]
+        for d in content.findIter(
+          re(
+            "function " & escapeRe(allowGate) &
+              """\(\)\{return!([\w$]+)\(\)\|\|([\w$]+)\(\)&&([\w$]+)\(\)\}"""
+          )
+        ):
+          gates.add d
+        allowOk = false
+        if gates.len == 1:
+          allowReadable = gates[0].captures[0]
+          allowHasEntry = gates[0].captures[1]
+          var readerR, readerE: seq[RegexMatch] = @[]
+          for d in content.findIter(
+            re(
+              "function " & escapeRe(allowReadable) &
+                """\(\)\{return ([\w$]+)\(\)\.readable\}"""
+            )
+          ):
+            readerR.add d
+          for d in content.findIter(
+            re(
+              "function " & escapeRe(allowHasEntry) &
+                """\(\)\{return ([\w$]+)\(\)\.value!==[\w$]+\}"""
+            )
+          ):
+            readerE.add d
+          allowOk =
+            waylandPredicateDefs(content, gates[0].captures[2]) == 1 and readerR.len == 1 and
+            readerE.len == 1 and readerR[0].captures[0] == readerE[0].captures[0]
+          if readerR.len == 1:
+            allowReader = readerR[0].captures[0]
+          allowWayland = gates[0].captures[2]
+      # v6.28899.2 shape only: publish the gate's policy readers for our own
+      # status page (Settings -> Extra -> Cowork (Linux) -> Computer Use),
+      # assigned at the chunk's load, before any window opens:
+      #   process.platform==="linux"&&(globalThis.__cdbCuPolicy={loaded:Z,
+      #   allowReadable:R,allowHasEntry:E,allowApps:()=>...S().value...,
+      #   managedAllows:M,managedUnreadable:V,hipaa:H});function G(e={}){...
+      # Z: GrowthBook has loaded any values (`function Z(){return X!=="none"}`,
+      # X the load-source var, `X="none"` initially); V: upstream's own "could
+      # not read its device management settings" test, the one its capability
+      # check pairs with `if(!M())return V()?{...could not read its device
+      # management settings when it started...`. W: the gate's Wayland check;
+      # S: the per-call SSH-host deny's server switch. All in the gate's chunk.
+      var policyJs = ""
+      var policyOk = true
+      if allowGate != "" and allowOk:
+        policyOk = false
+        let (gps, gpe) = partSpan(content, v5Hits[0].matchBounds.a)
+        let gPart = content[gps ..< gpe]
+        var loadedFns: seq[RegexMatch] = @[]
+        for d in gPart.findIter(
+          re"""function ([\w$]+)\(\)\{return ([\w$]+)!==["`]none["`]\}"""
+        ):
+          loadedFns.add d
+        var unreadFns: seq[string] = @[]
+        for d in gPart.findIter(
+          re(
+            "if\\(!" & escapeRe(managed) &
+              """\(\)\)return ([\w$]+)\(\)\?\{status:["`]unsupported["`],reason:["`]Computer use is off on this computer because the app could not read its device management settings when it started\."""
+          )
+        ):
+          unreadFns.add d.captures[0]
+        if loadedFns.len == 1 and unreadFns.len == 1:
+          let srcVar = escapeRe(loadedFns[0].captures[1])
+          let srcOk =
+            countMatches(gPart, re("[,;\\s]" & srcVar & "=[\"`]none[\"`][,;]")) == 1 and
+            countMatches(gPart, re("(?<![\\w$.])" & srcVar & "===[\"`]network[\"`]")) >=
+            1
+          let unreadOk =
+            countMatches(
+              gPart,
+              re(
+                "function " & escapeRe(unreadFns[0]) &
+                  """\(\)\{return [\w$]+\(["`]computerUseEnabled["`]\)\}"""
+              ),
+            ) == 1
+          # The per-call SSH-host deny's switch (`function N(e){return
+          # e.cliOnSshHost===!0&&F()}`, F a server flag), for the status
+          # page's standing fact; same chunk.
+          var sshFlags: seq[string] = @[]
+          for d in gPart.findIter(
+            re"""function [\w$]+\(([\w$]+)\)\{return \1\.cliOnSshHost===!0&&([\w$]+)\(\)\}"""
+          ):
+            sshFlags.add d.captures[1]
+          let sshFlagOk =
+            sshFlags.len == 1 and
+            countMatches(
+              gPart,
+              re(
+                "function " & escapeRe(sshFlags[0]) &
+                  """\(\)\{return [\w$]+\(["`]\d+["`]\)\}"""
+              ),
+            ) == 1
+          if srcOk and unreadOk and sshFlagOk and allowReader != "" and
+              allowWayland != "":
+            policyOk = true
+            policyJs =
+              "process.platform===\"linux\"&&(globalThis.__cdbCuPolicy={loaded:" &
+              loadedFns[0].captures[0] & ",allowReadable:" & allowReadable &
+              ",allowHasEntry:" & allowHasEntry & ",allowApps:()=>{let __cdbCuAllowV=" &
+              allowReader &
+              "().value;return Array.isArray(__cdbCuAllowV)?__cdbCuAllowV:null},managedAllows:" &
+              managed & ",managedUnreadable:" & unreadFns[0] & ",hipaa:" &
+              v5Hits[0].captures[3] & ",wayland:" & allowWayland & ",sshCliDeny:" &
+              sshFlags[0] & "});"
+        let before = (
+          if v5Hits[0].matchBounds.a > 0: content[v5Hits[0].matchBounds.a - 1]
+          else: ';'
+        )
+        if before notin {'}', ';'}:
+          policyOk = false
       if not readerOk:
         echo &"  [FAIL] 11 isEnabled gate: {managed}() is not the managed computerUseEnabled check ({readers.len} definitions) - re-audit"
+      elif not allowOk:
+        echo &"  [FAIL] 11 isEnabled gate: {allowGate}() is not `return!R()||E()&&W()` with W the Wayland check, R `S().readable` and E `S().value!==NONE` - re-audit"
+      elif not policyOk:
+        echo "  [FAIL] 11 policy readers: GrowthBook's `function Z(){return X!==\"none\"}` or upstream's \"could not read its device management settings\" test not found once in the gate's chunk (or no statement boundary before the gate) - re-audit"
       else:
         n = replaceFirst(
           content,
@@ -2454,13 +2553,26 @@ proc apply*(input: string): string =
             let headerLen = m.captures[0].len
             let managedName = m.captures[2]
             let hipaaName = m.captures[3]
-            m.captures[0] &
+            # Fail closed on every Linux session: readable and no entry.
+            let allowTerm =
+              if m.captures.contains(4):
+                "&&" & allowReadable & "()&&!" & allowHasEntry & "()"
+              else:
+                ""
+            policyJs & m.captures[0] &
               "if(process.platform===\"linux\")return globalThis.__cdbCuHipaa=" &
-              hipaaName & ",!" & hipaaName & "()&&" & managedName & "();" &
-              whole[headerLen ..^ 1],
+              hipaaName & ",!" & hipaaName & "()&&" & managedName & "()" & allowTerm &
+              ";" & whole[headerLen ..^ 1],
         )
         if n == 1:
-          echo &"  [OK] 11 isEnabled: Linux keeps the managed computerUseEnabled check {managed}() and the HIPAA gate"
+          let allowNote =
+            if allowGate != "":
+              &" and the allowed-apps list fail-closed ({allowReadable}() readable, no {allowHasEntry}() entry; upstream's {allowGate}())"
+            else:
+              ""
+          echo &"  [OK] 11 isEnabled: Linux keeps the managed computerUseEnabled check {managed}(), the HIPAA gate{allowNote}"
+          if policyJs != "":
+            echo "  [OK] 11 policy readers published as globalThis.__cdbCuPolicy at the gate chunk's load"
     if n == 0 and v5Hits.len == 0:
       n = replaceFirst(
         content,
@@ -2571,8 +2683,13 @@ proc apply*(input: string): string =
     #   function Vai(e={}){return X(hai)?bb()||!_W()?!1:SW()&&TW(e):EW(e)}
     # The Linux branch still delegates to the Patch-11 gate (EW), which keeps
     # both the HIPAA gate and the managed key on Linux.
+    # v6.28899.2 adds the allowed-apps gate to the flag-on arm and a
+    # chicagoOffOverDefault opt-out:
+    #   function gGr(e={}){return Y(UWr)?Jf()||!CP()||lGr()?!1:AN()&&NP(e)&&jf("chicagoOffOverDefault")!==!0:PP(e)}
+    # The Linux branch still delegates to the Patch-11 gate (PP), which keeps
+    # the HIPAA, managed and allowed-apps gates on Linux.
     let patV19675 =
-      re"""(function [\w$]+\(([\w$]+)=\{\}\)\{)return [\w$]+(?:\.[\w$]+)*\([\w$]+\)\?(?:(?:![\w$]+\(\)&&)?[\w$]+\(\)&&[\w$]+\(\2\)|[\w$]+\(\)\|\|![\w$]+\(\)\?!1:[\w$]+\(\)&&[\w$]+\(\2\)):([\w$]+)\(\2\)\}"""
+      re"""(function [\w$]+\(([\w$]+)=\{\}\)\{)return [\w$]+(?:\.[\w$]+)*\([\w$]+\)\?(?:(?:![\w$]+\(\)&&)?[\w$]+\(\)&&[\w$]+\(\2\)|[\w$]+\(\)\|\|![\w$]+\(\)(?:\|\|[\w$]+\(\))?\?!1:[\w$]+\(\)&&[\w$]+\(\2\)(?:&&[\w$]+\(["'`]chicagoOffOverDefault["'`]\)!==!0)?):([\w$]+)\(\2\)\}"""
     let patV26832 =
       re"""(function [\w$]+\(\)\{)return [\w$]+(?:\.[\w$]+)*\(([\w$]+)\)\?(?:![\w$]+\(\)&&)?[\w$]+(?:\.[\w$]+)*\.has\(process\.platform\)&&[\w$]+\(\):([\w$]+)\(\)\}"""
     let patBue =
@@ -2769,35 +2886,6 @@ proc apply*(input: string): string =
       inc patchesApplied
     else:
       echo "  [FAIL] 13b.kwin-alias request_access alias: not found"
-
-  # 13b.kwin-alias-teach: plasmashell alias in request_teach_access
-  #
-  # v1.26832.0 dropped the intermediate `const <mapped>=<apps>,{needDialog:...}`
-  # binding: the raw apps array is now passed straight into the resolver call
-  # (`let{needDialog:...}=await X(ctx,<apps>,...)`), and it is its only use. So
-  # map the ARGUMENT instead of introducing a binding — that also keeps working
-  # whichever declarator upstream picks, since nothing is reassigned.
-  block:
-    # v1.32352.1: same optional arrow-wrapping parens as 13b.kwin-alias.
-    let pat =
-      re"""((?:const|let|var) ([\w$]+)=[\w$]+\.apps;if\(!Array\.isArray\(\2\)\|\|!\2\.every\(\(?([\w$]+)=>typeof \3==["`]string["`]\)\)?\)return [\w$]+\(['"`]"apps" must be an array of strings\.['"`],["`]bad_args["`]\);(?:const|let|var)\{needDialog:[\s\S]{0,400}?\}=await [\w$]+\([\w$]+,)\2(,)"""
-    let n = replaceFirst(
-      content,
-      pat,
-      proc(m: RegexMatch): string =
-        let prefix = m.captures[0]
-        let appsVar = m.captures[1]
-        let suffix = m.captures[3]
-        prefix & "(globalThis.__cuKwinMode?" & appsVar &
-          ".map(v=>v===\"org.kde.plasmashell\"?\"plasmashell\":v):" & appsVar & ")" &
-          suffix,
-    )
-    if n >= 1:
-      echo "  [OK] 13b.kwin-alias-teach request_teach_access: plasmashell alias (kwin-wayland mode)"
-      inc descChanges
-      inc patchesApplied
-    else:
-      echo "  [FAIL] 13b.kwin-alias-teach request_teach_access alias: not found"
 
   # 13b.kwin-shell-hint: desktop shell hint template
   block:
@@ -3025,15 +3113,16 @@ proc apply*(input: string): string =
   # 13g: screenshot suffix — no allowlist error on Linux
   block:
     let pat =
-      re"""([\w$]+)\+["`] Returns an error if the allowlist is empty\. The returned image is what subsequent click coordinates are relative to\.["`]"""
+      re"""([\w$]+)\+["`] Returns an error if the allowlist is empty\. ((?:The returned image is what subsequent click coordinates are relative to|This screenshot becomes the coordinate reference for subsequent clicks)\.)["`]"""
     let n = replaceFirst(
       content,
       pat,
       proc(m: RegexMatch): string =
         let v = m.captures[0]
+        let tail = m.captures[1]
         &"{v}+(process.platform===\"linux\"" &
-          "?(globalThis.__cdbCuConsent?.text(\"shotSuffix\")||\" The returned image is what subsequent click coordinates are relative to.\")" &
-          ":\" Returns an error if the allowlist is empty. The returned image is what subsequent click coordinates are relative to.\")",
+          &"?(globalThis.__cdbCuConsent?.text(\"shotSuffix\")||\" {tail}\")" &
+          &":\" Returns an error if the allowlist is empty. {tail}\")",
     )
     if n >= 1:
       echo "  [OK] 13g screenshot suffix: no allowlist error on Linux"
@@ -3044,7 +3133,7 @@ proc apply*(input: string): string =
 
   if descChanges > 0:
     inc changes, descChanges
-    echo &"  [OK] {descChanges}/13 description patches applied (8 regular + 5 kwin-wayland KDE)"
+    echo &"  [OK] {descChanges}/12 description patches applied (8 regular + 4 kwin-wayland KDE)"
   else:
     echo "  [FAIL] No description patches applied (descriptions unchanged)"
 
@@ -3144,9 +3233,11 @@ proc apply*(input: string): string =
   # t.platform):[]]}` -> also spread our tools. Same builder serves the local
   # computer-use server and the remote-devices bridge; the runtime leaves the
   # latter out (it passes saveToDisk:false).
+  # v6.28899.2 passes two more appScoped options to the app_* builder
+  # (`t.appScoped.win32QuietRouteIsOn??!1,t.appScoped.editsFieldText??!1`).
   block:
     let pat =
-      re"""(\.\.\.([\w$]+)\.appScoped\?[\w$]+\(\2\.appScoped\.supportsRawInput\?\?!1,\2\.platform\):\[\])\]\}"""
+      re"""(\.\.\.([\w$]+)\.appScoped\?[\w$]+\(\2\.appScoped\.supportsRawInput\?\?!1,\2\.platform(?:,\2\.appScoped\.[\w$]+\?\?!1)*\):\[\])\]\}"""
     let n = countMatches(content, pat)
     if n != 1:
       echo &"  [FAIL] 15a tool builder tail (`...t.appScoped?X(...):[]]}}`): {n} matches, expected 1"
@@ -3167,7 +3258,7 @@ proc apply*(input: string): string =
   # off: the key is upstream's byte for byte.
   block:
     let pat =
-      re"""(function [\w$]+\(\)\{let [\w$]+=`\$\{[\w$]+\(\)\}:\$\{[\w$]+(?:\.[\w$]+)?\(\)\}:\$\{[\w$]+(?:\.[\w$]+)?\(\)\.adaptiveResolution\})`;"""
+      re"""(function [\w$]+\(\)\{let [\w$]+=`\$\{[\w$]+\(\)\}:(?:\$\{[\w$]+(?:\.[\w$]+)?\(\)\}:)?\$\{[\w$]+(?:\.[\w$]+)?\(\)\.adaptiveResolution\}(?::\$\{[\w$]+(?:\.[\w$]+)?\(\)\})*)`;"""
     let n = countMatches(content, pat)
     if n != 1:
       echo &"  [FAIL] 15b tools/list cache key template: {n} matches, expected 1"
@@ -3183,28 +3274,7 @@ proc apply*(input: string): string =
       inc changes
       inc patchesApplied
 
-  # 15c: teach mode's read-only set (a tool outside it counts as an action and
-  # ends a teach step). app_ax_find / app_list_windows only read. Linux only:
-  # on macOS upstream's own app_* tools keep upstream's classification.
-  block:
-    let pat =
-      re"""(if\(([\w$]+)===(["`])computer_batch\3\)\{let ([\w$]+)=[\w$]+\.input\?\.actions;return Array\.isArray\(\4\)\?\4\.some\(\(?([\w$]+)=>typeof \5\?\.action==(["`])string\6&&!([\w$]+)\.has\(\5\.action\)\)\)?:!1\}return!)\7\.has\(\2\)\}"""
-    let n = countMatches(content, pat)
-    if n != 1:
-      echo &"  [FAIL] 15c read-only tool set (computer_batch arm + `return!SET.has(name)}}`): {n} matches, expected 1"
-    else:
-      discard replaceFirst(
-        content,
-        pat,
-        proc(m: RegexMatch): string =
-          let nm = m.captures[1]
-          m.captures[0] & "(" & m.captures[6] & ".has(" & nm &
-            ")||process.platform===\"linux\"&&(" & nm & "===\"app_ax_find\"||" & nm &
-            "===\"app_list_windows\"))}",
-      )
-      echo "  [OK] 15c read-only tool set: app_ax_find + app_list_windows on Linux (1 match)"
-      inc changes
-      inc patchesApplied
+  # (15c read-only tool set removed with Teach Mode in v18.19841.1.)
 
   # 15d: upstream's dispatch. Where upstream dispatches (kwin mode), our names
   # would hit its app_* branch, which needs executor.appScoped (darwin). Before
@@ -3214,8 +3284,11 @@ proc apply*(input: string): string =
   # `{grant}`: read / click / full per tool). Upstream's earlier gates (no
   # grants, CU disabled, another session's lock) still run first.
   block:
+    # v6.28899.2: the context grew `asTheOnlyDisplayCall:h` before cuOnlyMode
+    # and `holdRemoteDesktops:t.getHoldRemoteDesktops?.()` after it; the
+    # dispatch builds its context with the adapter too (`o=wl(e,r)`).
     let sidPat =
-      re"""(typingWaitAllowance:([\w$]+)\.getTypingWaitAllowance\?\.\(\),cuOnlyMode:\2\.cuOnlyMode)\}"""
+      re"""(typingWaitAllowance:([\w$]+)\.getTypingWaitAllowance\?\.\(\),(?:[\w$]+:[\w$]+,)?cuOnlyMode:\2\.cuOnlyMode(?:,[\w$]+:[\w$]+\.[\w$]+(?:\?\.\(\))?)*)\}"""
     # v5.11492.0: the tier check takes the session adapter first (for its
     # isDeniedBeyondSettings), `An(adapter,ctx,bundleId,tier)`, and opens its
     # not-granted branch with `{let i=ctx.policyDeniedBundleIds...`; before it
@@ -3223,9 +3296,9 @@ proc apply*(input: string): string =
     # Group 2 is the optional adapter parameter; the call below passes the
     # dispatch's adapter (qaPat group 2) only when upstream's takes one.
     let tierPat =
-      re"""function ([\w$]+)\((?:([\w$]+),)?([\w$]+),([\w$]+),([\w$]+)\)\{let ([\w$]+)=\3\.allowedApps\.find\(\(?([\w$]+)=>\7\.bundleId===\4\)\)?;if\(!\6\)(?:return |\{let [\w$]+=)\3\.policyDeniedBundleIds"""
+      re"""function ([\w$]+)\((?:([\w$]+),)?([\w$]+),([\w$]+),([\w$]+)\)\{let ([\w$]+)=\3\.allowedApps\.find\(\(?([\w$]+)=>\7\.bundleId===\4\)\)?;if\(!\6\)(?:return |\{let (?:[\w$]+=[^;{}]{1,120},)?[\w$]+=(?:[\w$]+\|\|)?)\3\.policyDeniedBundleIds"""
     let qaPat =
-      re"""(async function [\w$]+\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)\{let\{logger:[\w$]+,serverName:[\w$]+\}=\2,([\w$]+)=[\w$]+\(\5\);[\s\S]{0,1500}?,([\w$]+)=[\w$]+\(\4\);[\s\S]{0,1500}?if\(([\w$]+)\(\3\)\)\{)(let [\w$]+=\2\.executor\.appScoped;return )"""
+      re"""(async function [\w$]+\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)\{(?:if\([\w$]+\(\3,\4\)\)\{[^{}]{0,250}\})?let\{logger:[\w$]+,serverName:[\w$]+\}=\2,([\w$]+)=[\w$]+\((?:\2,)?\5\)[;,][\s\S]{0,1500}?,([\w$]+)=[\w$]+\(\4\);[\s\S]{0,1500}?if\(([\w$]+)\(\3\)\)\{)(let [\w$]+=\2\.executor\.appScoped;return )"""
     let nSid = countMatches(content, sidPat)
     let nTier = countMatches(content, tierPat)
     let nQa = countMatches(content, qaPat)
@@ -3428,6 +3501,11 @@ proc apply*(input: string): string =
           else:
             echo "  [FAIL] 16c features broadcast: replacement did not apply"
 
+  # v6.28899.2: the pseudo-grant takes a third param (holdRemoteDesktops) and
+  # builds its grant set with it: `function Fe(e,r,i){...new n.u(e,r,
+  # {holdRemoteDesktops:i}).explicitGrants`, its local caller passes
+  # `i.t().getHoldRemoteDesktops?.()`. 16d/16f require that shape (the key
+  # name pinned), and 16f hands the same hold value to __cdbCuWithScreenGrant.
   # 16d: the "Entire screen" pseudo-grant (4.23118.1: `ye` in D4NaWzj8, the
   # dispatch context's getAllowedApps):
   #   function ye(e,r){if(t.xF!==t.bF||e.some(e=>e.bundleId==="com.anthropic.cu.screen"))
@@ -3443,7 +3521,7 @@ proc apply*(input: string): string =
   # js/cu_consent.js checks instead). It is only ever removed, never added.
   block:
     let pat =
-      re"""(function ([\w$]+)\(([\w$]+),[\w$]+\)\{if\()(([\w$]+)\.([\w$]+)!==\5\.([\w$]+)\|\|\3\.some\(\(?([\w$]+)=>\8\.bundleId===(["'`])com\.anthropic\.cu\.screen\9\)\)?\)return \3;)"""
+      re"""(function ([\w$]+)\(([\w$]+),[\w$]+,[\w$]+\)\{if\()(([\w$]+)\.([\w$]+)!==\5\.([\w$]+)\|\|\3\.some\(\(?([\w$]+)=>\8\.bundleId===(["'`])com\.anthropic\.cu\.screen\9\)\)?\)return \3;)"""
     var hits: seq[RegexMatch] = @[]
     for m in content.findIter(pat):
       hits.add m
@@ -3560,7 +3638,7 @@ proc apply*(input: string): string =
   # sessions do (`be`), so it is never kept as a real grant.
   block:
     let yePat =
-      re"""function ([\w$]+)\(([\w$]+),([\w$]+)\)\{if\((?:process\.platform==="linux"&&globalThis\.__cdbCuNoScreenGrant\?\.\(\)===!0\|\|)?[\w$]+\.[\w$]+!==[\w$]+\.[\w$]+\|\|\2\.some\(\(?([\w$]+)=>\4\.bundleId===(["'`])com\.anthropic\.cu\.screen\5\)\)?\)return \2;let ([\w$]+)=new ([\w$]+)\.([\w$]+)\(\2,\3\)\.explicitGrants;if\(\6\.length===0\)return \2;let ([\w$]+)=\6\.map\(\(?([\w$]+)=>\10\.tier\?\?(["'`])full\11\)\)?\.reduce\(\(?\(([\w$]+),([\w$]+)\)=>\7\.([\w$]+)\[\12\]>=\7\.\14\[\13\]\?\12:\13\)\)?;return\[\.\.\.\2,\{bundleId:([\w$]+)\.([\w$]+),displayName:(["'`])Entire screen\17"""
+      re"""function ([\w$]+)\(([\w$]+),([\w$]+),[\w$]+\)\{if\((?:process\.platform==="linux"&&globalThis\.__cdbCuNoScreenGrant\?\.\(\)===!0\|\|)?[\w$]+\.[\w$]+!==[\w$]+\.[\w$]+\|\|\2\.some\(\(?([\w$]+)=>\4\.bundleId===(["'`])com\.anthropic\.cu\.screen\5\)\)?\)return \2;let ([\w$]+)=new ([\w$]+)\.([\w$]+)\(\2,\3,\{holdRemoteDesktops:[\w$]+\}\)\.explicitGrants;if\(\6\.length===0\)return \2;let ([\w$]+)=\6\.map\(\(?([\w$]+)=>\10\.tier\?\?(["'`])full\11\)\)?\.reduce\(\(?\(([\w$]+),([\w$]+)\)=>\7\.([\w$]+)\[\12\]>=\7\.\14\[\13\]\?\12:\13\)\)?;return\[\.\.\.\2,\{bundleId:([\w$]+)\.([\w$]+),displayName:(["'`])Entire screen\17"""
     let ctxPat =
       re"""(\{sessionId:[\w$]+,skipFirstRequestWarnings:!0,getAllowedApps:\(\)=>)(([\w$]+)\(([\w$]+)\.grants\))(,getGrantFlags:\(\)=>\4\.grants\.flags,getUserDeniedBundleIds:\(\)=>(([\w$]+)\.([\w$]+)\(\)),)"""
     var yeHits: seq[RegexMatch] = @[]
@@ -3585,17 +3663,27 @@ proc apply*(input: string): string =
       let grantsLocal = exportTarget(grantsTarget, y.captures[7])
       let rankLocal = exportTarget(grantsTarget, y.captures[13])
       let screenLocal = exportTarget(screenTarget, y.captures[15])
-      # The local sessions' user-denied list, which `ye` is called with.
+      # The local sessions' user-denied list, which `ye` is called with
+      # (v6.28899.2 adds a third arg, `i.t().getHoldRemoteDesktops?.()`).
       let yeCall = re(
         """getAllowedApps:\(\)=>""" & escapeRe(fnName) &
-          """\([\w$]+\.getCuAllowedApps\?\.\(\)\?\?\[\],([\w$]+)\.([\w$]+)\(\)\)"""
+          """\([\w$]+\.getCuAllowedApps\?\.\(\)\?\?\[\],([\w$]+)\.([\w$]+)\(\),([\w$]+)\.([\w$]+)\(\)\.getHoldRemoteDesktops\?\.\(\)\)"""
       )
       var deniedLocal = ""
       var callHits = 0
+      var holdFile = ""
+      var holdMember = ""
       for m in yePart.findIter(yeCall):
         inc callHits
         if requiredChunk(yePart, m.captures[0]) == screenFile:
           deniedLocal = exportTarget(screenTarget, m.captures[1])
+        holdFile = requiredChunk(yePart, m.captures[2])
+        holdMember = m.captures[3]
+      # The third param of the local rule is the one handed to the grant class
+      # as holdRemoteDesktops.
+      let holdParamOk = y.match.contains(
+        re"""^function [\w$]+\([\w$]+,[\w$]+,([\w$]+)\)\{[\s\S]*?\{holdRemoteDesktops:\1\}\)\.explicitGrants;"""
+      )
       let c = ctxHits[0]
       let (cps, cpe) = partSpan(content, c.matchBounds.a)
       let cloudPart = content[cps ..< cpe]
@@ -3611,6 +3699,17 @@ proc apply*(input: string): string =
         )
       ):
         grantsNs.add m.captures[0]
+      # The cloud chunk's namespace for the chunk the local rule reads its
+      # hold-remote-desktops answer from (`i.t().getHoldRemoteDesktops?.()`).
+      var holdNs: seq[string] = @[]
+      if holdFile != "":
+        for m in cloudPart.findIter(
+          re(
+            """(?<![\w$.])([\w$]+)=require\(["`]\./""" & escapeRe(holdFile) &
+              """["`]\)"""
+          )
+        ):
+          holdNs.add m.captures[0]
       # The store of the session's grants after an approval, in the same context.
       let tailEnd = min(c.matchBounds.b + 1 + 2500, cloudPart.len + cps)
       let ctxTail = content[c.matchBounds.b + 1 ..< tailEnd]
@@ -3649,6 +3748,8 @@ proc apply*(input: string): string =
       elif callHits != 1 or deniedLocal == "" or deniedFile != screenFile or
           cloudDeniedLocal != deniedLocal:
         echo &"  [FAIL] 16f cloud context: its user-denied list {c.captures[5]} ('{cloudDeniedLocal}' in '{deniedFile}') is not the one {fnName} gets ({callHits} call(s), '{deniedLocal}') - re-audit"
+      elif not holdParamOk or holdNs.len != 1:
+        echo &"  [FAIL] 16f {fnName}: its third param is not the grant class's holdRemoteDesktops ({holdParamOk}) or the cloud chunk does not require `{holdFile}` once ({holdNs.len}) - re-audit"
       elif grantsNs.len != 1:
         echo &"  [FAIL] 16f cloud chunk: `N=require(\"./{grantsFile}\")` {grantsNs.len} matches, expected 1 - re-audit"
       elif storeHits.len != 1:
@@ -3674,8 +3775,10 @@ proc apply*(input: string): string =
             c.captures[0] &
             "process.platform===\"linux\"&&typeof globalThis.__cdbCuWithScreenGrant==\"function\"?globalThis.__cdbCuWithScreenGrant(" &
             c.captures[1] & "," & c.captures[5] & "," & gNs & "." & y.captures[7] & "," &
-            gNs & "." & y.captures[13] & "," & screenExpr & "):" & c.captures[1] &
-            c.captures[4]
+            gNs & "." & y.captures[13] & "," & screenExpr & "," & holdNs[0] & "." &
+            holdMember & "().getHoldRemoteDesktops?.()):" & c.captures[1] & c.captures[
+              4
+            ]
           let n1 = replaceLiteralFirst(content, storeOld, storeNew)
           let n2 = replaceLiteralFirst(content, ctxOld, ctxNew)
           if n1 == 1 and n2 == 1:
@@ -3699,40 +3802,53 @@ proc apply*(input: string): string =
   # (issue #326). Nothing is called here. Pre-assert: the counter is the one
   # the dialog wrapper counts.
   block:
-    let pat =
-      re"""(function [\w$]+\(\)\{if\(([\w$]+)>0\)throw Error\((["'`])A Claude dialog is open on the screen; wait for the user to answer it before clicking, scrolling or typing\.\3\)\}function ([\w$]+)\(\)\{return \2>0\})"""
-    var hits: seq[RegexMatch] = @[]
-    for m in content.findIter(pat):
-      hits.add m
-    if hits.len != 1:
-      echo &"  [FAIL] 17f dialog-open predicate (`function F(){{if(N>0)throw Error(\"A Claude dialog is open on the screen; ...\")}}function G(){{return N>0}}`): {hits.len} matches, expected 1 - re-audit"
+    let throwPat =
+      re"""function [\w$]+\(\)\{if\(([\w$]+)\(\)\)throw Error\((["'`])A Claude dialog is open on the screen; wait for the user to answer it before clicking, scrolling or typing\.\2\)\}"""
+    var throwHits: seq[RegexMatch] = @[]
+    for m in content.findIter(throwPat):
+      throwHits.add m
+    if throwHits.len != 1:
+      echo &"  [FAIL] 17f dialog-open thrower: {throwHits.len} matches, expected 1 - re-audit"
     else:
-      let counter = hits[0].captures[1]
-      let fn = hits[0].captures[3]
-      let wrapHits = countMatches(
-        content,
-        re(
-          """\[(["'`])showMessageBox\1,\1showOpenDialog\1,\1showSaveDialog\1\]\)\{[^}]{0,200}?""" &
-            escapeRe(counter) & """\+\+,[\w$]+\.finally\(\(?\(\)=>\{""" &
-            escapeRe(counter) & """--\}\)?\)"""
-        ),
+      let fn = throwHits[0].captures[0]
+      let fnEsc = escapeRe(fn)
+      let (dps, dpe) = partSpan(content, throwHits[0].matchBounds.a)
+      let dPart = content[dps ..< dpe]
+      let defPat = re(
+        "(?<=[;}])(function " & fnEsc & """\(\)\{return ([\w$]+)(?:>0|\.size>0)\})"""
       )
-      if wrapHits != 1:
-        echo &"  [FAIL] 17f dialog-open predicate {fn}: the showMessageBox/showOpenDialog/showSaveDialog wrapper does not count {counter} ({wrapHits} matches, expected 1) - re-audit"
+      var defHits: seq[RegexMatch] = @[]
+      for m in dPart.findIter(defPat):
+        defHits.add m
+      if defHits.len != 1:
+        echo &"  [FAIL] 17f dialog-open predicate {fn}: {defHits.len} definitions in chunk, expected 1 - re-audit"
       else:
-        let n = replaceFirst(
-          content,
-          pat,
-          proc(m: RegexMatch): string =
-            m.captures[0] &
-              "process.platform===\"linux\"&&(globalThis.__cdbCuDialogOpen=" & fn & ");",
+        let stateVar = defHits[0].captures[1]
+        let svEsc = escapeRe(stateVar)
+        let wrapHits = countMatches(
+          dPart,
+          re(
+            """\[(["'`])showMessageBox\1,\1showOpenDialog\1,\1showSaveDialog\1\]\)\{[^}]{0,240}?(?:""" &
+              svEsc & """\+\+,[\w$]+\.finally\(\(?\(\)=>\{""" & svEsc & """--\}\)?\)|""" &
+              svEsc & """\.set\(([\w$]+),[\w$]+\[0\]\),[\w$]+\.finally\(\(?\(\)=>\{""" &
+              svEsc & """\.delete\(\2\)|""" &
+              """([\w$]+)\([\w$]+\[0\],[\w$]+\.apply\([\w$]+\.dialog,[\w$]+\)\)\}\}function \3\(([\w$]+),([\w$]+)\)\{let ([\w$]+)=\+\+[\w$]+;return """ &
+              svEsc & """\.set\(\6,\4\),\5\.finally\(\(\(\)=>\{""" & svEsc &
+              """\.delete\(\6\))"""
+          ),
         )
-        if n == 1:
-          echo &"  [OK] 17f dialog-open predicate: {fn} (counter {counter}, counted by upstream's dialog wrapper) exposed as globalThis.__cdbCuDialogOpen on Linux (1 match)"
+        if wrapHits != 1:
+          echo &"  [FAIL] 17f dialog-open predicate {fn}: the showMessageBox/showOpenDialog/showSaveDialog wrapper does not track {stateVar} ({wrapHits} matches, expected 1) - re-audit"
+        else:
+          let absStart = dps + defHits[0].matchBounds.a
+          let absEnd = dps + defHits[0].matchBounds.b
+          let injected =
+            defHits[0].captures[0] &
+            "process.platform===\"linux\"&&(globalThis.__cdbCuDialogOpen=" & fn & ");"
+          content = content[0 ..< absStart] & injected & content[absEnd + 1 ..^ 1]
+          echo &"  [OK] 17f dialog-open predicate: {fn} (state {stateVar}, tracked by upstream's dialog wrapper) exposed as globalThis.__cdbCuDialogOpen on Linux (1 match)"
           inc changes
           inc patchesApplied
-        else:
-          echo "  [FAIL] 17f dialog-open predicate: replacement did not apply"
 
   # ─── Patch 17g: upstream's own-input marker for its Wayland input guard ─
   # Upstream (4.23118.1, index.chunk-k6x_9PBk.js) installs, at module load and
@@ -4036,7 +4152,8 @@ proc apply*(input: string): string =
       let rpc =
         content.find(".executor.resolvePrepareCapture({allowedBundleIds:", grantAt)
       let between = content[shotAt[0] ..< shotAt[1]]
-      let sc = between.find(re"""=await ([\w$]+)\([\w$]+\.executor,""")
+      # v6.28899.2: `l=i??await Zo(e.executor,...)` (a capture handed in wins).
+      let sc = between.find(re"""=(?:[\w$]+\?\?)?await ([\w$]+)\([\w$]+\.executor,""")
       if rpc > grantAt and rpc < shotAt[0] and sc.isSome:
         let helper = sc.get().captures[0]
         handlerOk =
@@ -4077,50 +4194,7 @@ proc apply*(input: string): string =
       else:
         echo &"  [FAIL] 5c mask note: replacements did not apply ({ns}/2 screenshot, {nz}/1 zoom)"
 
-  # ─── Patch 5d: a refused teach-step screenshot keeps its text (issue #329) ──
-  # Upstream (5.1231.2) ends teach_step / teach_batch with the screenshot
-  # handler and drops its answer when that is an error:
-  #   async function ha(e,t,n,r){let i=await Ca(t,n,r);return i.isError?B(e):{content:[{type:"text",text:JSON.stringify(e)},...i.content],screenshot:i.screenshot}}
-  # so a masked capture refused with a reason ("no window of the approved apps
-  # can be shown ...") reached the model as the step results alone. On Linux
-  # the error's text follows the step results (still no image). Pre-assert:
-  # the called function is the screenshot handler (it refuses "No
-  # applications are granted for this session.").
-  block:
-    let teachPat =
-      re"""(async function [\w$]+\(([\w$]+),[\w$]+,[\w$]+,[\w$]+\)\{let ([\w$]+)=await ([\w$]+)\([\w$]+,[\w$]+,[\w$]+\);return \3\.isError\?)([\w$]+\(\2\))(:\{content:\[\{type:"text",text:JSON\.stringify\(\2\)\},\.\.\.\3\.content\],screenshot:\3\.screenshot\}\})"""
-    var hits: seq[RegexMatch] = @[]
-    for m in content.findIter(teachPat):
-      hits.add m
-    if hits.len != 1:
-      echo &"  [FAIL] 5d teach-step screenshot answer (`return i.isError?B(e):{{content:[...JSON.stringify(e)...,...i.content],...}}`): {hits.len} matches, expected 1 - re-audit"
-    else:
-      let shotFn = hits[0].captures[3]
-      let isHandler = countMatches(
-        content,
-        re(
-          "async function " & escapeRe(shotFn) &
-            """\([\w$,]+\)\{if\([\w$]+\.grants\.isEmpty\(\)\)return [\w$]+\("No applications are granted for this session\."""
-        ),
-      )
-      if isHandler != 1:
-        echo &"  [FAIL] 5d teach-step: {shotFn} is not the screenshot handler ({isHandler} matches) - re-audit"
-      else:
-        let n = replaceFirst(
-          content,
-          teachPat,
-          proc(m: RegexMatch): string =
-            m.captures[0] &
-              "process.platform===\"linux\"?{content:[{type:\"text\",text:JSON.stringify(" &
-              m.captures[1] & ")},..." & m.captures[2] & ".content]}:" & m.captures[4] &
-              m.captures[5],
-        )
-        if n == 1:
-          echo &"  [OK] 5d teach-step: a refused screenshot ({shotFn}) keeps its text after the step results on Linux"
-          inc changes
-          inc patchesApplied
-        else:
-          echo "  [FAIL] 5d teach-step: replacement did not apply"
+  # (5d teach-step screenshot refusal removed with Teach Mode in v18.19841.1.)
 
   # ─── Patch 5e: a coordinate before any screenshot uses the capture frame ──
   # Upstream's pixels-mode mapping (every click, scroll, drag, move and teach
@@ -4189,7 +4263,13 @@ proc apply*(input: string): string =
       &"Only {patchesApplied}/{EXPECTED_PATCHES} patches applied — check [FAIL] messages above",
     )
 
-  # Post-condition: every end state is present exactly as often as expected.
+  # Post-condition: every end state is present exactly as often as expected,
+  # and Patch 1 sits in the registered ready launch function's own chunk.
+  if not readyInjectionInLaunchFn(content):
+    raise newException(
+      ValueError,
+      "  [FAIL] post-condition: Patch 1 is not at the start of the registered ready launch function in its own chunk",
+    )
   for mk in markers:
     let n = countMatches(content, mk.pat)
     if n != mk.expected:

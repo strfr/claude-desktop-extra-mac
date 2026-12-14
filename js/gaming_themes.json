@@ -940,7 +940,7 @@
       "paths": [
         {
           "d": "M3 6H5V7H3ZM9 6H11V7H9ZM2 7H3V8H2ZM11 7H12V8H11ZM1 8H2V13H1ZM12 8H13V13H12ZM2 13H3V15H2ZM11 13H12V15H11ZM3 15H4V16H3ZM10 15H11V16H10ZM4 17H10V20H4Z",
-          "fill": "#7e1f18"
+          "fill": "#c24b3c"
         },
         {
           "d": "M5 6H9V7H5ZM3 7H11V8H3ZM2 8H12V9H2ZM2 9H4V10H2ZM10 9H12V10H10ZM2 10H3V13H2ZM11 10H12V13H11ZM3 13H4V15H3ZM10 13H11V15H10Z",
@@ -982,7 +982,7 @@
       "paths2": [
         {
           "d": "M3 6H5V7H3ZM9 6H11V7H9ZM2 7H3V8H2ZM11 7H12V8H11ZM1 8H2V13H1ZM12 8H13V13H12ZM2 13H3V15H2ZM11 13H12V15H11ZM3 15H4V16H3ZM10 15H11V16H10ZM4 17H10V20H4Z",
-          "fill": "#7e1f18"
+          "fill": "#c24b3c"
         },
         {
           "d": "M5 6H9V7H5ZM3 7H11V8H3ZM2 8H12V9H2ZM2 9H4V10H2ZM10 9H12V10H10ZM2 10H3V13H2ZM11 10H12V13H11ZM3 13H4V15H3ZM10 13H11V15H10Z",
@@ -1232,7 +1232,7 @@
   "gta-i": {
     "name": "GTA I",
     "category": "gaming",
-    "blurb": "1997 top-down 8-bit pixel city blocks, yellow sports car vs. flashing red/blue police cruisers, and arcade score digits.",
+    "blurb": "1997 top-down Pixel Liberty blocks, checkered yellow taxi chased by blue-and-white police cruisers, Motorola pager, cop-head wanted bar, and green dollar HUD.",
     "light": {
       "--bg-000": "42 28.0% 94.0%",
       "--bg-100": "42 24.0% 87.5%",
@@ -1362,16 +1362,20 @@
       "animation": "flip",
       "paths": [
         {
-          "d": "M7 1h7v1h-7ZM6 2h1v2h-1ZM14 2h1v2h-1ZM4 4h2v4h-2ZM15 4h2v4h-2ZM5 8h1v5h-1ZM15 8h1v5h-1ZM4 13h2v4h-2ZM15 13h2v4h-2ZM6 17h1v2h-1ZM14 17h1v2h-1ZM7 19h7v1h-7ZM10 2h1v4h-1ZM10 15h1v4h-1Z",
-          "fill": "#0c0e12"
+          "d": "M7 1h7v1h-7ZM6 2h1v2h-1ZM14 2h1v2h-1ZM4 4h2v4h-2ZM15 4h2v4h-2ZM5 8h1v5h-1ZM15 8h1v5h-1ZM4 13h2v4h-2ZM15 13h2v4h-2ZM6 17h1v2h-1ZM14 17h1v2h-1ZM7 19h7v1h-7Z",
+          "fill": "#6b768a"
         },
         {
-          "d": "M7 2h3v4h-3ZM11 2h3v4h-3ZM6 4h1v13h-1ZM14 4h1v13h-1ZM7 9h7v2h-7ZM7 14h3v5h-3ZM11 14h3v5h-3Z",
-          "fill": "#ffab00"
+          "d": "M7 2h7v4h-7ZM6 4h1v2h-1ZM14 4h1v2h-1ZM6 14h1v3h-1ZM14 14h1v3h-1ZM7 14h7v5h-7Z",
+          "fill": "#2563eb"
         },
         {
           "d": "M8 2h1v3h-1ZM12 2h1v3h-1ZM8 15h1v3h-1ZM12 15h1v3h-1Z",
-          "fill": "#ffd166"
+          "fill": "#60a5fa"
+        },
+        {
+          "d": "M6 6h1v8h-1ZM14 6h1v8h-1ZM7 9h7v3h-7Z",
+          "fill": "#f8fafc"
         },
         {
           "d": "M7 6h7v3h-7ZM7 12h7v2h-7Z",
@@ -1392,16 +1396,20 @@
       ],
       "paths2": [
         {
-          "d": "M7 1h7v1h-7ZM6 2h1v2h-1ZM14 2h1v2h-1ZM4 4h2v4h-2ZM15 4h2v4h-2ZM5 8h1v5h-1ZM15 8h1v5h-1ZM4 13h2v4h-2ZM15 13h2v4h-2ZM6 17h1v2h-1ZM14 17h1v2h-1ZM7 19h7v1h-7ZM10 2h1v4h-1ZM10 15h1v4h-1Z",
-          "fill": "#0c0e12"
+          "d": "M7 1h7v1h-7ZM6 2h1v2h-1ZM14 2h1v2h-1ZM4 4h2v4h-2ZM15 4h2v4h-2ZM5 8h1v5h-1ZM15 8h1v5h-1ZM4 13h2v4h-2ZM15 13h2v4h-2ZM6 17h1v2h-1ZM14 17h1v2h-1ZM7 19h7v1h-7Z",
+          "fill": "#6b768a"
         },
         {
-          "d": "M7 2h3v4h-3ZM11 2h3v4h-3ZM6 4h1v13h-1ZM14 4h1v13h-1ZM7 9h7v2h-7ZM7 14h3v5h-3ZM11 14h3v5h-3Z",
-          "fill": "#ffab00"
+          "d": "M7 2h7v4h-7ZM6 4h1v2h-1ZM14 4h1v2h-1ZM6 14h1v3h-1ZM14 14h1v3h-1ZM7 14h7v5h-7Z",
+          "fill": "#2563eb"
         },
         {
           "d": "M8 2h1v3h-1ZM12 2h1v3h-1ZM8 15h1v3h-1ZM12 15h1v3h-1Z",
-          "fill": "#ffd166"
+          "fill": "#60a5fa"
+        },
+        {
+          "d": "M6 6h1v8h-1ZM14 6h1v8h-1ZM7 9h7v3h-7Z",
+          "fill": "#f8fafc"
         },
         {
           "d": "M7 6h7v3h-7ZM7 12h7v2h-7Z",
@@ -1559,7 +1567,11 @@
       "paths": [
         {
           "d": "M3 1h15v1h-15ZM2 2h1v17h-1ZM18 2h1v17h-1ZM3 19h15v1h-15ZM3 2h15v17h-15Z",
-          "fill": "#0a0d14"
+          "fill": "#677694"
+        },
+        {
+          "d": "M4 3h13v15h-13Z",
+          "fill": "#0d1320"
         },
         {
           "d": "M5 3h11v2h-11ZM13 5h3v3h-3ZM5 8h11v2h-11ZM5 10h3v3h-3ZM5 13h11v2h-11Z",
@@ -1585,7 +1597,11 @@
       "paths2": [
         {
           "d": "M3 1h15v1h-15ZM2 2h1v17h-1ZM18 2h1v17h-1ZM3 19h15v1h-15ZM3 2h15v17h-15Z",
-          "fill": "#0a0d14"
+          "fill": "#677694"
+        },
+        {
+          "d": "M4 3h13v15h-13Z",
+          "fill": "#0d1320"
         },
         {
           "d": "M5 3h11v2h-11ZM13 5h3v3h-3ZM5 8h11v2h-11ZM5 10h3v3h-3ZM5 13h11v2h-11Z",
@@ -1743,19 +1759,49 @@
     },
     "spinner": {
       "viewBox": "0 0 100 100",
-      "animation": "pulse",
+      "animation": "flip",
       "paths": [
         {
-          "d": "M50 6 A44 44 0 1 0 50 94 A44 44 0 1 0 50 6 Z",
-          "fill": "#0c0a08"
+          "d": "M50 5 A45 45 0 1 0 50 95 A45 45 0 1 0 50 5 Z",
+          "fill": "#328c80"
         },
         {
-          "d": "M50 10 A40 40 0 1 0 50 90 A40 40 0 1 0 50 10 Z M50 16 A34 34 0 1 1 50 84 A34 34 0 1 1 50 16 Z",
+          "d": "M50 10 A40 40 0 1 0 50 90 A40 40 0 1 0 50 10 Z",
+          "fill": "#0f1b1c"
+        },
+        {
+          "d": "M50 12 A38 38 0 1 0 50 88 A38 38 0 1 0 50 12 Z M50 18 A32 32 0 1 1 50 82 A32 32 0 1 1 50 18 Z",
           "fill": "#5ec4b6"
         },
         {
           "d": "M21 26 H37 V74 H21 Z M42 26 H58 V74 H42 Z M63 26 H79 V74 H63 Z",
           "fill": "#ec1757"
+        },
+        {
+          "d": "M18 22 H82 V28 H18 Z M18 72 H82 V78 H18 Z",
+          "fill": "#ffffff"
+        }
+      ],
+      "paths2": [
+        {
+          "d": "M50 5 A45 45 0 1 0 50 95 A45 45 0 1 0 50 5 Z",
+          "fill": "#328c80"
+        },
+        {
+          "d": "M50 10 A40 40 0 1 0 50 90 A40 40 0 1 0 50 10 Z",
+          "fill": "#142728"
+        },
+        {
+          "d": "M50 18 L76 32 A32 32 0 0 1 50 82 Z",
+          "fill": "#2c7a70"
+        },
+        {
+          "d": "M50 12 A38 38 0 1 0 50 88 A38 38 0 1 0 50 12 Z M50 18 A32 32 0 1 1 50 82 A32 32 0 1 1 50 18 Z",
+          "fill": "#88ebe0"
+        },
+        {
+          "d": "M21 26 H37 V74 H21 Z M42 26 H58 V74 H42 Z M63 26 H79 V74 H63 Z",
+          "fill": "#ff3c78"
         },
         {
           "d": "M18 22 H82 V28 H18 Z M18 72 H82 V78 H18 Z",
@@ -1897,27 +1943,57 @@
     },
     "spinner": {
       "viewBox": "0 0 100 100",
-      "animation": "pulse",
+      "animation": "flip",
       "paths": [
         {
           "d": "M22 4 H78 A18 18 0 0 1 96 22 V78 A18 18 0 0 1 78 96 H22 A18 18 0 0 1 4 78 V22 A18 18 0 0 1 22 4 Z",
-          "fill": "#040301"
+          "fill": "#9e8544"
         },
         {
-          "d": "M24 9 H76 A15 15 0 0 1 91 24 V76 A15 15 0 0 1 76 91 H24 A15 15 0 0 1 9 76 V24 A15 15 0 0 1 24 9 Z",
+          "d": "M24 8 H76 A16 16 0 0 1 92 24 V76 A16 16 0 0 1 76 92 H24 A16 16 0 0 1 8 76 V24 A16 16 0 0 1 24 8 Z",
+          "fill": "#12151c"
+        },
+        {
+          "d": "M25 11 H75 A14 14 0 0 1 89 25 V75 A14 14 0 0 1 75 89 H25 A14 14 0 0 1 11 75 V25 A14 14 0 0 1 25 11 Z",
           "fill": "#ffab00"
         },
         {
           "d": "M24 20 L16 62 H29 L32 46 H42 C46 46 48 48 47 54 L46 62 H59 L60 52 C61 46 58 43 54 42 C60 40 64 35 65 29 C66 22 60 20 49 20 Z M35 29 H46 C50 29 52 31 51 34 C50 37 48 38 44 38 H33 Z",
-          "fill": "#040301"
+          "fill": "#0a0c10"
         },
         {
           "d": "M70 46 L74 58 L87 58 L76 66 L80 79 L70 71 L59 79 L63 66 L53 58 L66 58 Z",
-          "fill": "#040301"
+          "fill": "#0a0c10"
         },
         {
           "d": "M70 49 L73 59 L84 59 L75 65 L78 76 L70 69 L61 76 L64 65 L56 59 L67 59 Z",
           "fill": "#ffffff"
+        }
+      ],
+      "paths2": [
+        {
+          "d": "M22 4 H78 A18 18 0 0 1 96 22 V78 A18 18 0 0 1 78 96 H22 A18 18 0 0 1 4 78 V22 A18 18 0 0 1 22 4 Z",
+          "fill": "#9e8544"
+        },
+        {
+          "d": "M24 8 H76 A16 16 0 0 1 92 24 V76 A16 16 0 0 1 76 92 H24 A16 16 0 0 1 8 76 V24 A16 16 0 0 1 24 8 Z",
+          "fill": "#12151c"
+        },
+        {
+          "d": "M25 11 H75 A14 14 0 0 1 89 25 V75 A14 14 0 0 1 75 89 H25 A14 14 0 0 1 11 75 V25 A14 14 0 0 1 25 11 Z",
+          "fill": "#ffd44d"
+        },
+        {
+          "d": "M24 20 L16 62 H29 L32 46 H42 C46 46 48 48 47 54 L46 62 H59 L60 52 C61 46 58 43 54 42 C60 40 64 35 65 29 C66 22 60 20 49 20 Z M35 29 H46 C50 29 52 31 51 34 C50 37 48 38 44 38 H33 Z",
+          "fill": "#0a0c10"
+        },
+        {
+          "d": "M70 46 L74 58 L87 58 L76 66 L80 79 L70 71 L59 79 L63 66 L53 58 L66 58 Z",
+          "fill": "#0a0c10"
+        },
+        {
+          "d": "M70 48 L74 59 L86 59 L76 66 L79 78 L70 70 L60 78 L64 66 L54 59 L66 59 Z",
+          "fill": "#fff2a6"
         }
       ]
     },
@@ -2055,27 +2131,65 @@
     },
     "spinner": {
       "viewBox": "0 0 100 100",
-      "animation": "pulse",
+      "animation": "flip",
       "paths": [
         {
-          "d": "M12 14 L50 92 L88 14 H66 L50 56 L34 14 Z",
-          "fill": "#0d1f14"
+          "d": "M12 14 L50 92 L88 14 H66 L50 56 L34 14 Z M8 46 H92 L86 62 H14 Z",
+          "fill": "#359658"
         },
         {
-          "d": "M17 18 L50 86 L83 18 H68 L50 62 L32 18 Z",
+          "d": "M16 17 L50 87 L84 17 H67 L50 61 L33 17 Z",
+          "fill": "#12321e"
+        },
+        {
+          "d": "M19 19 L50 83 L81 19 H68 L50 63 L32 19 Z",
           "fill": "#359a47"
         },
         {
-          "d": "M22 21 L50 80 L78 21 H71 L50 67 L29 21 Z",
+          "d": "M23 22 L50 78 L77 22 H71 L50 67 L29 22 Z",
           "fill": "#86efac"
         },
         {
-          "d": "M8 46 H92 L86 62 H14 Z",
+          "d": "M11 48 H89 L84 60 H16 Z",
           "fill": "#1f4d2b"
         },
         {
-          "d": "M12 49 H88 L84 59 H16 Z",
+          "d": "M14 50 H86 L82 58 H18 Z",
           "fill": "#f5a623"
+        }
+      ],
+      "paths2": [
+        {
+          "d": "M12 14 L50 92 L88 14 H66 L50 56 L34 14 Z M8 46 H92 L86 62 H14 Z",
+          "fill": "#359658"
+        },
+        {
+          "d": "M16 17 L50 87 L84 17 H67 L50 61 L33 17 Z",
+          "fill": "#12321e"
+        },
+        {
+          "d": "M19 19 L50 83 L81 19 H68 L50 63 L32 19 Z",
+          "fill": "#4cc462"
+        },
+        {
+          "d": "M23 22 L50 78 L77 22 H71 L50 67 L29 22 Z",
+          "fill": "#bbf7d0"
+        },
+        {
+          "d": "M11 48 H89 L84 60 H16 Z",
+          "fill": "#1b3a4b"
+        },
+        {
+          "d": "M14 50 H38 L37 58 H18 Z",
+          "fill": "#38bdf8"
+        },
+        {
+          "d": "M39 50 H61 L61 58 H39 Z",
+          "fill": "#4ade80"
+        },
+        {
+          "d": "M62 50 H86 L82 58 H63 Z",
+          "fill": "#fb923c"
         }
       ]
     },
@@ -2086,159 +2200,358 @@
   "gta-vi": {
     "name": "GTA VI",
     "category": "gaming",
-    "blurb": "Leonida & Vice City synthwave sunset — neon hot pink, electric cyan, golden amber horizon, and swaying palm silhouettes.",
+    "blurb": "Vice City at sunset in the colors of the VI logo: an indigo, magenta, coral and orange gradient on a plum night (dark) and a Leonida golden-hour peach and blush (light), with a striped sun, lit skyline and palms.",
     "light": {
-      "--bg-000": "328 55.0% 97.5%",
-      "--bg-100": "328 45.0% 93.5%",
-      "--bg-200": "328 40.0% 89.5%",
-      "--bg-300": "328 36.0% 85.5%",
-      "--bg-400": "328 32.0% 81.0%",
-      "--bg-500": "328 28.0% 76.0%",
-      "--text-000": "282 65.0% 13.0%",
-      "--text-100": "282 65.0% 13.0%",
-      "--text-200": "282 48.0% 24.0%",
-      "--text-300": "282 48.0% 24.0%",
-      "--text-400": "282 44.0% 27.0%",
-      "--text-500": "282 44.0% 27.0%",
-      "--accent-brand": "330 82.0% 45.0%",
-      "--accent-000": "330 82.0% 49.0%",
-      "--accent-100": "330 82.0% 45.0%",
-      "--accent-200": "330 82.0% 45.0%",
-      "--accent-900": "330 65.0% 91.0%",
-      "--accent-pro-000": "192 85.0% 36.0%",
-      "--accent-pro-100": "192 85.0% 32.0%",
-      "--accent-pro-200": "192 85.0% 32.0%",
-      "--accent-pro-900": "192 60.0% 90.0%",
-      "--brand-000": "330 82.0% 49.0%",
-      "--brand-100": "330 82.0% 45.0%",
-      "--brand-200": "330 82.0% 45.0%",
+      "--bg-000": "26 100.0% 98.2%",
+      "--bg-100": "20 92.0% 95.6%",
+      "--bg-200": "10 84.0% 92.6%",
+      "--bg-300": "352 72.0% 89.6%",
+      "--bg-400": "334 56.0% 86.0%",
+      "--bg-500": "316 42.0% 81.5%",
+      "--text-000": "278 92.0% 11.0%",
+      "--text-100": "278 92.0% 11.0%",
+      "--text-200": "278 58.0% 23.0%",
+      "--text-300": "278 58.0% 23.0%",
+      "--text-400": "286 38.0% 30.0%",
+      "--text-500": "286 38.0% 30.0%",
+      "--accent-brand": "336 80.0% 44.0%",
+      "--accent-000": "336 80.0% 46.5%",
+      "--accent-100": "336 80.0% 44.0%",
+      "--accent-200": "336 80.0% 44.0%",
+      "--accent-900": "336 70.0% 92.0%",
+      "--accent-pro-000": "246 62.0% 52.0%",
+      "--accent-pro-100": "246 62.0% 47.0%",
+      "--accent-pro-200": "246 62.0% 47.0%",
+      "--accent-pro-900": "246 65.0% 92.0%",
+      "--brand-000": "336 80.0% 46.5%",
+      "--brand-100": "336 80.0% 44.0%",
+      "--brand-200": "336 80.0% 44.0%",
       "--brand-900": "0 0% 0%",
-      "--border-100": "288 42.0% 30.0%",
-      "--border-200": "288 42.0% 30.0%",
-      "--border-300": "288 42.0% 30.0%",
-      "--border-400": "288 42.0% 30.0%",
-      "--danger-000": "345 84.0% 42.0%",
-      "--danger-100": "345 84.0% 50.0%",
-      "--danger-200": "345 84.0% 42.0%",
-      "--danger-900": "345 60.0% 91.0%",
-      "--warning-000": "32 90.0% 36.0%",
-      "--warning-100": "32 90.0% 45.0%",
-      "--warning-200": "32 90.0% 36.0%",
-      "--warning-900": "32 65.0% 90.0%",
-      "--success-000": "172 72.0% 28.0%",
-      "--success-100": "172 72.0% 38.0%",
-      "--success-200": "172 72.0% 28.0%",
-      "--success-900": "172 50.0% 90.0%",
+      "--border-100": "277 62.0% 28.0%",
+      "--border-200": "277 62.0% 28.0%",
+      "--border-300": "277 62.0% 28.0%",
+      "--border-400": "277 62.0% 28.0%",
+      "--danger-000": "0 82.0% 40.0%",
+      "--danger-100": "0 82.0% 48.0%",
+      "--danger-200": "0 82.0% 40.0%",
+      "--danger-900": "0 70.0% 92.0%",
+      "--warning-000": "24 96.0% 34.0%",
+      "--warning-100": "24 96.0% 42.0%",
+      "--warning-200": "24 96.0% 34.0%",
+      "--warning-900": "28 90.0% 90.0%",
+      "--success-000": "176 78.0% 24.0%",
+      "--success-100": "176 78.0% 32.0%",
+      "--success-200": "176 78.0% 24.0%",
+      "--success-900": "176 50.0% 90.0%",
       "--oncolor-100": "0 0.0% 100.0%",
       "--oncolor-200": "0 0.0% 100.0%",
       "--oncolor-300": "0 0.0% 100.0%",
-      "--pictogram-100": "282 65.0% 13.0%",
-      "--pictogram-200": "282 48.0% 24.0%",
-      "--pictogram-300": "282 32.0% 38.0%",
-      "--pictogram-400": "328 36.0% 85.5%",
-      "--claude-accent-clay": "#d91b7a",
-      "--claude-foreground-color": "#260b36",
-      "--claude-background-color": "#f9eaf2",
-      "--claude-secondary-color": "#643d78",
-      "--claude-border": "#d91b7a22",
-      "--claude-border-300": "#d91b7a3d",
-      "--claude-border-300-more": "#d91b7a66",
-      "--claude-text-100": "#260b36",
-      "--claude-text-200": "#431a5c",
-      "--claude-text-400": "#643d78",
-      "--claude-text-500": "#643d78",
-      "--claude-description-text": "#4c2266"
+      "--pictogram-100": "278 92.0% 11.0%",
+      "--pictogram-200": "278 58.0% 23.0%",
+      "--pictogram-300": "285 26.0% 40.0%",
+      "--pictogram-400": "352 72.0% 89.6%",
+      "--claude-accent-clay": "#ca165e",
+      "--claude-foreground-color": "#230236",
+      "--claude-background-color": "#fef0e9",
+      "--claude-secondary-color": "#5c2f6a",
+      "--claude-border": "#ca165e22",
+      "--claude-border-300": "#ca165e3d",
+      "--claude-border-300-more": "#ca165e66",
+      "--claude-text-100": "#230236",
+      "--claude-text-200": "#44195d",
+      "--claude-text-400": "#5c2f6a",
+      "--claude-text-500": "#5c2f6a",
+      "--claude-description-text": "#4f2363"
     },
     "dark": {
-      "--bg-000": "272 52.0% 15.0%",
-      "--bg-100": "272 54.0% 9.8%",
-      "--bg-200": "272 56.0% 7.6%",
-      "--bg-300": "272 58.0% 5.8%",
-      "--bg-400": "272 62.0% 4.0%",
-      "--bg-500": "272 66.0% 2.4%",
-      "--text-000": "325 70.0% 95.0%",
-      "--text-100": "325 70.0% 95.0%",
-      "--text-200": "320 55.0% 85.0%",
-      "--text-300": "320 55.0% 85.0%",
-      "--text-400": "310 42.0% 78.0%",
-      "--text-500": "310 42.0% 78.0%",
-      "--accent-brand": "331 100.0% 58.0%",
-      "--accent-000": "331 100.0% 64.0%",
-      "--accent-100": "331 100.0% 58.0%",
-      "--accent-200": "331 100.0% 58.0%",
-      "--accent-900": "331 65.0% 22.0%",
-      "--accent-pro-000": "191 100.0% 59.0%",
-      "--accent-pro-100": "191 100.0% 52.0%",
-      "--accent-pro-200": "191 100.0% 52.0%",
-      "--accent-pro-900": "191 65.0% 22.0%",
-      "--brand-000": "331 100.0% 64.0%",
-      "--brand-100": "331 100.0% 58.0%",
-      "--brand-200": "331 100.0% 58.0%",
+      "--bg-000": "277 68.0% 16.0%",
+      "--bg-100": "278 88.0% 10.0%",
+      "--bg-200": "276 86.0% 8.0%",
+      "--bg-300": "272 80.0% 6.5%",
+      "--bg-400": "266 76.0% 5.0%",
+      "--bg-500": "258 70.0% 4.0%",
+      "--text-000": "30 100.0% 95.0%",
+      "--text-100": "30 100.0% 95.0%",
+      "--text-200": "338 72.0% 88.0%",
+      "--text-300": "338 72.0% 88.0%",
+      "--text-400": "288 38.0% 77.0%",
+      "--text-500": "288 38.0% 77.0%",
+      "--accent-brand": "335 92.0% 65.0%",
+      "--accent-000": "335 96.0% 71.0%",
+      "--accent-100": "335 92.0% 65.0%",
+      "--accent-200": "335 92.0% 65.0%",
+      "--accent-900": "335 60.0% 22.0%",
+      "--accent-pro-000": "250 90.0% 78.0%",
+      "--accent-pro-100": "248 82.0% 72.0%",
+      "--accent-pro-200": "248 82.0% 72.0%",
+      "--accent-pro-900": "250 55.0% 24.0%",
+      "--brand-000": "335 96.0% 71.0%",
+      "--brand-100": "335 92.0% 65.0%",
+      "--brand-200": "335 92.0% 65.0%",
       "--brand-900": "0 0% 0%",
-      "--border-100": "322 72.0% 64.0%",
-      "--border-200": "322 72.0% 64.0%",
-      "--border-300": "322 72.0% 64.0%",
-      "--border-400": "322 72.0% 64.0%",
-      "--danger-000": "345 100.0% 68.0%",
-      "--danger-100": "345 100.0% 60.0%",
-      "--danger-200": "345 100.0% 60.0%",
-      "--danger-900": "345 60.0% 22.0%",
-      "--warning-000": "43 100.0% 62.0%",
-      "--warning-100": "43 100.0% 56.0%",
-      "--warning-200": "43 100.0% 56.0%",
-      "--warning-900": "43 65.0% 22.0%",
-      "--success-000": "182 90.0% 56.0%",
-      "--success-100": "182 90.0% 48.0%",
-      "--success-200": "182 90.0% 48.0%",
-      "--success-900": "182 55.0% 20.0%",
-      "--oncolor-100": "275 65.0% 7.0%",
-      "--oncolor-200": "275 65.0% 7.0%",
-      "--oncolor-300": "275 65.0% 7.0%",
-      "--pictogram-100": "325 70.0% 95.0%",
-      "--pictogram-200": "320 55.0% 85.0%",
-      "--pictogram-300": "280 28.0% 70.0%",
-      "--pictogram-400": "272 52.0% 17.0%",
-      "--claude-accent-clay": "#ff2b90",
-      "--claude-foreground-color": "#fce8f4",
-      "--claude-background-color": "#160b24",
-      "--claude-secondary-color": "#b999cc",
-      "--claude-border": "#ff2b9026",
-      "--claude-border-300": "#ff2b9044",
-      "--claude-border-300-more": "#ff2b9070",
-      "--claude-text-100": "#fce8f4",
-      "--claude-text-200": "#f0bfe0",
-      "--claude-text-400": "#b999cc",
-      "--claude-text-500": "#b999cc",
-      "--claude-description-text": "#dfb0d4"
+      "--border-100": "285 58.0% 76.0%",
+      "--border-200": "285 58.0% 76.0%",
+      "--border-300": "285 58.0% 76.0%",
+      "--border-400": "285 58.0% 76.0%",
+      "--danger-000": "2 100.0% 70.0%",
+      "--danger-100": "2 94.0% 63.0%",
+      "--danger-200": "2 94.0% 63.0%",
+      "--danger-900": "2 58.0% 22.0%",
+      "--warning-000": "30 100.0% 68.0%",
+      "--warning-100": "28 100.0% 62.0%",
+      "--warning-200": "28 100.0% 62.0%",
+      "--warning-900": "28 62.0% 22.0%",
+      "--success-000": "176 72.0% 58.0%",
+      "--success-100": "176 72.0% 50.0%",
+      "--success-200": "176 72.0% 50.0%",
+      "--success-900": "176 55.0% 20.0%",
+      "--oncolor-100": "278 90.0% 8.0%",
+      "--oncolor-200": "278 90.0% 8.0%",
+      "--oncolor-300": "278 90.0% 8.0%",
+      "--pictogram-100": "30 100.0% 95.0%",
+      "--pictogram-200": "338 72.0% 88.0%",
+      "--pictogram-300": "285 28.0% 68.0%",
+      "--pictogram-400": "277 62.0% 19.0%",
+      "--claude-accent-clay": "#f85498",
+      "--claude-foreground-color": "#fff2e5",
+      "--claude-background-color": "#1f0330",
+      "--claude-secondary-color": "#d2aedb",
+      "--claude-border": "#f8549826",
+      "--claude-border-300": "#f8549844",
+      "--claude-border-300-more": "#f8549870",
+      "--claude-text-100": "#fff2e5",
+      "--claude-text-200": "#f6cadb",
+      "--claude-text-400": "#d2aedb",
+      "--claude-text-500": "#d2aedb",
+      "--claude-description-text": "#e6bddb"
     },
     "spinner": {
       "viewBox": "0 0 100 100",
-      "animation": "pulse",
+      "animation": "flip",
       "paths": [
         {
-          "d": "M6 16 L36 86 L66 16 H50 L36 56 L22 16 Z M70 16 H88 V86 H70 Z",
-          "fill": "#350054"
+          "d": "M26 16 L36 39.3 L46 16 L66 16 L36 86 L6 16 Z M70 16 L88 16 L88 86 L70 86 Z",
+          "fill": "#8a4fd0"
         },
         {
-          "d": "M10 19 L36 81 L62 19 H51 L36 60 L21 19 Z",
-          "fill": "#ff2b90"
+          "d": "M24.4 18.4 L36 45.4 L47.6 18.4 L62.4 18.4 L36 79.9 L9.6 18.4 Z M72.4 18.4 L85.6 18.4 L85.6 83.6 L72.4 83.6 Z",
+          "fill": "#fff6ee"
         },
         {
-          "d": "M73 19 H85 V81 H73 Z",
-          "fill": "#ffbc24"
+          "d": "M27.7 31.1 L17.3 31.1 L12.7 20.4 L23.1 20.4 Z M44.3 31.1 L48.9 20.4 L59.3 20.4 L54.7 31.1 Z M74.4 20.4 L83.6 20.4 L83.6 31.1 L74.4 31.1 Z",
+          "fill": "#545dc9"
         },
         {
-          "d": "M14 21 L36 74 L58 21 H53 L36 64 L19 21 Z M75 21 H83 V46 H75 Z",
-          "fill": "#2fd8ff"
+          "d": "M32.1 41.3 L21.6 41.3 L17 30.6 L27.5 30.6 Z M39.9 41.3 L44.5 30.6 L55 30.6 L50.4 41.3 Z M74.4 30.6 L83.6 30.6 L83.6 41.3 L74.4 41.3 Z",
+          "fill": "#8745bf"
         },
         {
-          "d": "M24 66 Q38 56 54 62 Q40 62 32 74 Z M64 56 Q78 48 92 54 Q78 55 72 66 Z",
-          "fill": "#160b24"
+          "d": "M50.6 40.8 L46 51.5 L26 51.5 L21.4 40.8 L31.9 40.8 L36 50.5 L40.1 40.8 Z M74.4 40.8 L83.6 40.8 L83.6 51.5 L74.4 51.5 Z",
+          "fill": "#c642aa"
+        },
+        {
+          "d": "M25.8 51 L46.2 51 L41.6 61.7 L30.4 61.7 Z M74.4 51 L83.6 51 L83.6 61.7 L74.4 61.7 Z",
+          "fill": "#ef6b90"
+        },
+        {
+          "d": "M30.2 61.2 L41.8 61.2 L37.3 71.9 L34.7 71.9 Z M74.4 61.2 L83.6 61.2 L83.6 71.9 L74.4 71.9 Z",
+          "fill": "#fe8073"
+        },
+        {
+          "d": "M37.5 71.4 L36 74.8 L34.5 71.4 Z M74.4 71.4 L83.6 71.4 L83.6 81.6 L74.4 81.6 Z",
+          "fill": "#ffa352"
+        }
+      ],
+      "paths2": [
+        {
+          "d": "M26 16 L36 39.3 L46 16 L66 16 L36 86 L6 16 Z M70 16 L88 16 L88 86 L70 86 Z",
+          "fill": "#8a4fd0"
+        },
+        {
+          "d": "M24.4 18.4 L36 45.4 L47.6 18.4 L62.4 18.4 L36 79.9 L9.6 18.4 Z M72.4 18.4 L85.6 18.4 L85.6 83.6 L72.4 83.6 Z",
+          "fill": "#fff6ee"
+        },
+        {
+          "d": "M27.7 31.1 L17.3 31.1 L12.7 20.4 L23.1 20.4 Z M44.3 31.1 L48.9 20.4 L59.3 20.4 L54.7 31.1 Z M74.4 20.4 L83.6 20.4 L83.6 31.1 L74.4 31.1 Z",
+          "fill": "#545dc9"
+        },
+        {
+          "d": "M32.1 41.3 L21.6 41.3 L17 30.6 L27.5 30.6 Z M39.9 41.3 L44.5 30.6 L55 30.6 L50.4 41.3 Z M74.4 30.6 L83.6 30.6 L83.6 41.3 L74.4 41.3 Z",
+          "fill": "#8745bf"
+        },
+        {
+          "d": "M50.6 40.8 L46 51.5 L26 51.5 L21.4 40.8 L31.9 40.8 L36 50.5 L40.1 40.8 Z M74.4 40.8 L83.6 40.8 L83.6 51.5 L74.4 51.5 Z",
+          "fill": "#c642aa"
+        },
+        {
+          "d": "M25.8 51 L46.2 51 L41.6 61.7 L30.4 61.7 Z M74.4 51 L83.6 51 L83.6 61.7 L74.4 61.7 Z",
+          "fill": "#ef6b90"
+        },
+        {
+          "d": "M30.2 61.2 L41.8 61.2 L37.3 71.9 L34.7 71.9 Z M74.4 61.2 L83.6 61.2 L83.6 71.9 L74.4 71.9 Z",
+          "fill": "#fe8073"
+        },
+        {
+          "d": "M37.5 71.4 L36 74.8 L34.5 71.4 Z M74.4 71.4 L83.6 71.4 L83.6 81.6 L74.4 81.6 Z",
+          "fill": "#ffa352"
+        },
+        {
+          "d": "M31.5 40 L22.7 43.7 L21 39.8 L29.8 36.1 Z M42.4 35.4 L44.8 29.9 L57.5 24.6 L55.2 30.1 Z M78.5 20.4 L74.4 22.1 L74.4 20.4 Z",
+          "fill": "#fff6ee"
+        },
+        {
+          "d": "M34.2 46.3 L25.4 50 L24.8 48.8 L33.7 45.1 Z M38.6 44.5 L39.3 42.7 L52 37.4 L51.3 39.2 Z M74.4 28.1 L83.6 24.3 L83.6 25.7 L74.4 29.6 Z",
+          "fill": "#fff6ee"
+        },
+        {
+          "d": "M44.8 54.2 L42.7 59.3 L31.4 64 L29.8 60.5 Z M74.4 41.9 L83.6 38.1 L83.6 42.3 L74.4 46.1 Z",
+          "fill": "#fff6ee"
         }
       ]
     },
     "backdrop": {
       "scene": "gta-vi"
+    }
+  },
+  "ark-hangar": {
+    "name": "Ark Hangar",
+    "category": "gaming",
+    "backdrop": {
+      "scene": "ark-hangar"
+    },
+    "spinner": {
+      "viewBox": "0 0 100 100",
+      "animation": "spin",
+      "paths": [
+        {
+          "d": "M50 6L94 50L50 94L6 50ZM50 21L21 50L50 79L79 50ZM50 36L64 50L50 64L36 50Z"
+        }
+      ]
+    },
+    "customCss": "/* ark-hangar UI layer v2 — Rhodes Island / Hypergryph style, rebuilt from reference screenshots:\n   square corners, charcoal + light-grey neutrals, colour only as small functional marks\n   (yellow tags, hazard stripe, blue confirm), halftone dot texture, thin hairlines, serif titles. */\n:root,.cds-root,.epitaxy-root{\n  --radius:0px!important;--radius-xs:0px!important;--radius-sm:0px!important;--radius-md:0px!important;\n  --radius-lg:0px!important;--radius-xl:0px!important;--radius-2xl:0px!important;--radius-3xl:0px!important;\n  --radius-card:0px!important;--cds-radius-composer:0px!important;\n  --ak-ink:hsl(var(--text-000));\n  --ak-line:hsl(var(--border-100)/.22);\n  --ak-line-strong:hsl(var(--border-100)/.42);\n  --ak-yellow:hsl(var(--warning-100));\n  --ak-dots:radial-gradient(hsl(var(--text-000)/.10) 1px,transparent 1.3px);\n  --ak-hazard:repeating-linear-gradient(-45deg,hsl(var(--warning-100)) 0 5px,#1c1c1c 5px 10px);\n}\n[data-cds]{--cds-radius:0px!important}\n[data-cds=Switch],[data-cds=Switch] *{--cds-radius:999px!important}\n\n/* cards and panels: square plate, hairline border, heavier top edge, halftone dots */\n[data-cds=Card],[data-cds=Panel]{\n  /* note: UserMessage is deliberately not listed here */\n  border:1px solid var(--ak-line)!important;\n  border-top:3px solid hsl(var(--text-000)/.72)!important;\n  background-color:hsl(var(--bg-000)/.80)!important;\n  background-image:var(--ak-dots)!important;\n  background-size:4px 4px!important;\n  box-shadow:none!important;\n}\n\n/* your message: dark plate with a hazard-stripe edge */\n/* [data-cds=UserMessage] is the full-width row; the visible bubble is its direct child div */\n[data-cds=UserMessage]>:is(div[class*=\"--cds-bg-user-message\"],div[data-tinted]){\n  border-radius:0!important;\n  border-style:solid!important;border-width:0 0 0 6px!important;\n  border-image:var(--ak-hazard) 1!important;\n  background-color:hsl(var(--bg-000)/.94)!important;\n  box-shadow:none!important;\n}\n\n/* buttons: flat rectangles, a little tracking */\n[data-cds=Button]{letter-spacing:.06em}\n\n/* composer: dark band, hairline border, white corner brackets */\n.dframe-root [data-chat-input-container] [data-cds=ChatComposer]{\n  border-radius:0!important;\n  border:1px solid var(--ak-line-strong)!important;\n  background-color:hsl(var(--bg-000)/.86)!important;\n  background-image:\n    linear-gradient(var(--ak-ink),var(--ak-ink)),linear-gradient(var(--ak-ink),var(--ak-ink)),\n    linear-gradient(var(--ak-ink),var(--ak-ink)),linear-gradient(var(--ak-ink),var(--ak-ink)),\n    linear-gradient(var(--ak-ink),var(--ak-ink)),linear-gradient(var(--ak-ink),var(--ak-ink)),\n    linear-gradient(var(--ak-ink),var(--ak-ink)),linear-gradient(var(--ak-ink),var(--ak-ink))!important;\n  background-size:12px 2px,2px 12px,12px 2px,2px 12px,12px 2px,2px 12px,12px 2px,2px 12px!important;\n  background-position:left top,left top,right top,right top,left bottom,left bottom,right bottom,right bottom!important;\n  background-repeat:no-repeat!important;\n}\n.dframe-root [data-chat-input-container] .rounded-composer{border-radius:0!important}\n\n/* sidebar: square, hairline divider, selected row marked with a yellow bar (best-effort selectors) */\n.dframe-sidebar{border-right:1px solid var(--ak-line)!important;background-image:var(--ak-dots)!important;background-size:4px 4px!important}\n.dframe-sidebar :is([aria-current=page],[aria-selected=true],[data-active=true],[data-selected=true],[data-state=active]){\n  box-shadow:inset 4px 0 0 var(--ak-yellow)!important;\n  background-image:linear-gradient(90deg,hsl(var(--text-000)/.14),transparent 80%)!important;\n}\n\n/* tabs / segmented controls */\n[data-cds=Tabs] :is([aria-selected=true],[data-state=active]){box-shadow:inset 0 -3px 0 var(--ak-yellow)!important}\n[data-cds=SegmentedControl],[data-cds=SegmentedControl] *{border-radius:0!important}\n\n/* menus, dialogs, popovers */\n:is([role=menu],[role=listbox],[role=dialog],[role=tooltip]){\n  border:1px solid var(--ak-line-strong)!important;border-top:3px solid hsl(var(--text-000)/.72)!important;border-radius:0!important;\n}\n\n/* serif titles, like the game's chapter and system names */\n[data-cds=Prose] :is(h1,h2,h3){font-family:\"Noto Serif CJK SC\",\"Noto Serif SC\",\"Source Han Serif SC\",serif!important;letter-spacing:.05em}\n\n/* code: yellow edge */\npre,[data-cds=Prose] pre{border-radius:0!important;border-left:4px solid var(--ak-yellow)!important}\n\n/* square thin grey scrollbars */\n*::-webkit-scrollbar{width:6px;height:6px}\n*::-webkit-scrollbar-track{background:transparent}\n*::-webkit-scrollbar-thumb{background:hsl(var(--text-000)/.38)!important;border-radius:0!important}\n*::-webkit-scrollbar-thumb:hover{background:hsl(var(--text-000)/.6)!important}\n::selection{background:hsl(var(--accent-brand)/.38)!important}\n",
+    "light": {
+      "--bg-000": "0 0% 100%",
+      "--bg-100": "0 0% 95.7%",
+      "--bg-200": "0 0% 92.5%",
+      "--bg-300": "0 0% 89.5%",
+      "--bg-400": "0 0% 86.5%",
+      "--bg-500": "0 0% 83%",
+      "--text-000": "0 0% 11%",
+      "--text-100": "0 0% 11%",
+      "--text-200": "0 0% 25%",
+      "--text-300": "0 0% 25%",
+      "--text-400": "0 0% 37%",
+      "--text-500": "0 0% 37%",
+      "--accent-brand": "198 72% 31%",
+      "--accent-000": "198 78% 26%",
+      "--accent-100": "198 72% 30%",
+      "--accent-200": "198 72% 30%",
+      "--accent-900": "198 40% 88%",
+      "--accent-pro-000": "255 45% 40%",
+      "--accent-pro-100": "255 42% 46%",
+      "--accent-pro-200": "255 42% 46%",
+      "--accent-pro-900": "255 40% 92%",
+      "--danger-000": "358 68% 38%",
+      "--danger-100": "358 66% 44%",
+      "--danger-200": "358 66% 44%",
+      "--danger-900": "358 55% 91%",
+      "--warning-000": "40 90% 25%",
+      "--warning-100": "42 88% 31%",
+      "--warning-200": "42 88% 31%",
+      "--warning-900": "48 80% 86%",
+      "--success-000": "152 70% 23%",
+      "--success-100": "152 66% 27%",
+      "--success-200": "152 66% 27%",
+      "--success-900": "152 40% 88%",
+      "--brand-000": "198 74% 27%",
+      "--brand-100": "198 72% 31%",
+      "--brand-200": "198 72% 31%",
+      "--brand-900": "0 0% 0%",
+      "--oncolor-100": "0 0% 100%",
+      "--oncolor-200": "0 0% 100%",
+      "--oncolor-300": "0 0% 100%",
+      "--border-100": "0 0% 14%",
+      "--border-200": "0 0% 14%",
+      "--border-300": "0 0% 14%",
+      "--border-400": "0 0% 14%",
+      "--pictogram-100": "0 0% 11%",
+      "--pictogram-200": "0 0% 25%",
+      "--pictogram-300": "0 0% 37%",
+      "--pictogram-400": "0 0% 89.5%",
+      "--claude-accent-clay": "#166688",
+      "--claude-background-color": "#f4f4f4",
+      "--claude-foreground-color": "#1c1c1c",
+      "--claude-secondary-color": "#404040",
+      "--claude-text-100": "#1c1c1c",
+      "--claude-text-200": "#404040",
+      "--claude-text-400": "#5e5e5e",
+      "--claude-text-500": "#5e5e5e",
+      "--claude-description-text": "#5e5e5e",
+      "--claude-border": "#15638422",
+      "--claude-border-300": "#15638438",
+      "--claude-border-300-more": "#1563845c"
+    },
+    "dark": {
+      "--bg-000": "30 3% 21%",
+      "--bg-100": "30 3% 15.5%",
+      "--bg-200": "30 3% 12.5%",
+      "--bg-300": "30 3% 10%",
+      "--bg-400": "30 3% 8%",
+      "--bg-500": "30 3% 6%",
+      "--text-000": "0 0% 96%",
+      "--text-100": "0 0% 96%",
+      "--text-200": "0 0% 79%",
+      "--text-300": "0 0% 79%",
+      "--text-400": "0 0% 65%",
+      "--text-500": "0 0% 65%",
+      "--accent-brand": "198 62% 58%",
+      "--accent-000": "198 72% 66%",
+      "--accent-100": "198 64% 57%",
+      "--accent-200": "198 64% 57%",
+      "--accent-900": "198 40% 19%",
+      "--accent-pro-000": "255 55% 77%",
+      "--accent-pro-100": "255 48% 69%",
+      "--accent-pro-200": "255 48% 69%",
+      "--accent-pro-900": "255 28% 24%",
+      "--danger-000": "358 72% 69%",
+      "--danger-100": "358 64% 61%",
+      "--danger-200": "358 64% 61%",
+      "--danger-900": "358 36% 22%",
+      "--warning-000": "49 92% 60%",
+      "--warning-100": "49 88% 52%",
+      "--warning-200": "49 88% 52%",
+      "--warning-900": "49 50% 18%",
+      "--success-000": "150 48% 58%",
+      "--success-100": "150 44% 48%",
+      "--success-200": "150 44% 48%",
+      "--success-900": "150 34% 17%",
+      "--brand-000": "198 66% 64%",
+      "--brand-100": "198 62% 58%",
+      "--brand-200": "198 62% 58%",
+      "--brand-900": "0 0% 0%",
+      "--oncolor-100": "0 0% 8%",
+      "--oncolor-200": "0 0% 8%",
+      "--oncolor-300": "0 0% 8%",
+      "--border-100": "0 0% 86%",
+      "--border-200": "0 0% 86%",
+      "--border-300": "0 0% 86%",
+      "--border-400": "0 0% 86%",
+      "--pictogram-100": "0 0% 96%",
+      "--pictogram-200": "0 0% 79%",
+      "--pictogram-300": "0 0% 65%",
+      "--pictogram-400": "30 3% 25%",
+      "--claude-accent-clay": "#51aed6",
+      "--claude-background-color": "#292826",
+      "--claude-foreground-color": "#f5f5f5",
+      "--claude-secondary-color": "#c9c9c9",
+      "--claude-text-100": "#f5f5f5",
+      "--claude-text-200": "#c9c9c9",
+      "--claude-text-400": "#a6a6a6",
+      "--claude-text-500": "#a6a6a6",
+      "--claude-description-text": "#a6a6a6",
+      "--claude-border": "#4badd822",
+      "--claude-border-300": "#4badd838",
+      "--claude-border-300-more": "#4badd85c"
     }
   }
 }

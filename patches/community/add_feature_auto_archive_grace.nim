@@ -83,7 +83,7 @@ proc apply*(input: string): string =
   # the unconfirmed-close binding `_`. This anchor survives our own patching.
   let locals = one(
     input,
-    re2"""async checkAndArchive\([\w$]+,[\w$]+,[\w$]+,[\w$]+\)\{let [\w$]+=[\w$]+\?"inactive":"pr";try\{let ([\w$]+)=this\.ownPrBindings\([\w$]+\.prs\),([\w$]+)=null,[\w$]+=!1,[\w$]+=!1,([\w$]+);""",
+    re2"""async checkAndArchive\([\w$]+,[\w$]+,[\w$]+,[\w$]+\)\{let [\w$]+=[\w$]+\?"inactive":"pr";try\{let ([\w$]+)=this\.ownPrBindings\([\w$]+\.prs\),([\w$]+)=null,(?:[\w$]+=!1,)+([\w$]+);""",
     "checkAndArchive locals",
   )
   let own = input[locals.group(0)]
@@ -127,7 +127,8 @@ proc apply*(input: string): string =
   # What C, D, E and G sit in front of; asserted on the patched result too.
   let gateTail = re2"if\([\w$]+\)\{if\(!this\.takesShare\("
   let shortcutTail = re2"if\(([\w$]+)=([\w$]+)\.length>0&&"
-  let lateTail = re2"let [\w$]+=await [\w$]+\.inspectSessionWorktree\("
+  let lateTail =
+    re2"let [\w$]+=await [\w$]+\.(?:(?:assessRemoval|inspectSessionWorktree)\(|[\w$]+\([\w$]+\.[\w$]+,\[[\w$]+\],\{timeoutMs:[\w$]+,classifyDirt:!0\}\))"
   let observeTail = re2"\}let [\w$]+=this\.holdReason\("
 
   proc followedBy(s, injected: string, tail: Regex2): bool =
@@ -206,7 +207,7 @@ proc apply*(input: string): string =
   # G: an unconfirmed close is gated only after upstream confirmed it
   result = once(
     result,
-    re2"this\.noPrAnswer\.delete\([\w$]+\.sessionId\)\}\}let [\w$]+=await [\w$]+\.inspectSessionWorktree\(",
+    re2"this\.noPrAnswer\.delete\([\w$]+\.sessionId\)\}\}let [\w$]+=await [\w$]+\.(?:(?:assessRemoval|inspectSessionWorktree)\(|[\w$]+\([\w$]+\.[\w$]+,\[[\w$]+\],\{timeoutMs:[\w$]+,classifyDirt:!0\}\))",
     proc(m: RegexMatch2, s: string): string =
       let text = s[m.boundaries]
       let cut = text.find("}}") + 2

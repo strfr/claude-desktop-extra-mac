@@ -2,12 +2,11 @@
 name: linux
 description: Linux compatibility reference for the claude-desktop-extra project (repackaging Anthropic's official Claude Desktop Linux .deb and patching its app.asar for the distros Anthropic does not ship). Use when working on Linux support, session managers, distros, Computer Use input/screenshot backends, glibc floors, Wayland/X11, multi-profile, or any patch in patches/*/*.nim. Loads the distro/session matrix, the input + screenshot cascades, native-binary glibc floors, and known Linux gotchas.
 when_to_use: When the user mentions Linux compatibility, X11, Wayland, wlroots, GNOME, KDE, XWayland, a distro (Arch/Ubuntu/Debian/Fedora/RHEL/NixOS/Jetson), xdotool/ydotool/grim/spectacle, glibc, kwin-portal-bridge, app_id/WM_CLASS, profiles, or edits files under patches/ or scripts/.
-paths: patches/**, scripts/**, js/**, baseline/PLATFORM_GATE_BASELINE.md
 ---
 
 # Linux compatibility - claude-desktop-extra
 
-Repackages Anthropic's **official Claude Desktop Linux `.deb`** (bundles Electron 45.2.1 as of v5.1231.0 - read the deb tree's `usr/lib/claude-desktop/version` for the current one - plus a native local Cowork VM backend; cloud Cowork needs no KVM, only a keyed device - Settings -> Extra -> Cowork (Linux) covers both) for the distros Anthropic does not ship, patching its `app.asar` to add Linux value-adds (Computer Use, themes, multi-profile, Quick Entry) and Linux fixes. **Linux only** - never add macOS/Windows code. Minified JS identifiers change every upstream release, so patterns must use `[\w$]+` wildcards anchored on stable strings (feature names, log messages, `process.platform==="darwin"`). For a clean unpatched bundle to test patterns against, see `/fresh-upstream`.
+Repackages Anthropic's **official Claude Desktop Linux `.deb`** (bundles Electron 45.3.3 as of v6.28899.2 - read the deb tree's `usr/lib/claude-desktop/version` for the current one - plus a native local Cowork VM backend; cloud Cowork needs no KVM, only a keyed device - Settings -> Extra -> Cowork (Linux) covers both) for the distros Anthropic does not ship, patching its `app.asar` to add Linux value-adds (Computer Use, themes, multi-profile, Quick Entry) and Linux fixes. **Linux only** - never add macOS/Windows code. Minified JS identifiers change every upstream release, so patterns must use `[\w$]+` wildcards anchored on stable strings (feature names, log messages, `process.platform==="darwin"`). For a clean unpatched bundle to test patterns against, see `/fresh-upstream`.
 
 ## Support matrix (must validate every change against ALL rows)
 

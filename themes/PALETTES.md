@@ -1,20 +1,20 @@
 # Palette catalog
 
-Every palette bundled with the package - **97** of them: the **7 curated built-in
-themes**, the **6 gaming palettes** and the **84 community palettes**. Nothing here needs
-a `themes` block in your config - each one is a complete dual light/dark token set that
-lives inside the package, so the app's own light/dark toggle (Settings -> Appearance)
-keeps working whichever you pick.
+Every palette bundled with the package - **141** of them: the **8 curated built-in
+themes**, **15 Linux distro palettes** (`js/linux_themes.json`), **13 gaming
+palettes** (`js/gaming_themes.json`), **21 animated Scene palettes**
+(`js/scene_themes.json`), and **84 community palettes** (`120` swatch cards below).
+Nothing here needs a `themes` block in your config - each one is a complete dual
+light/dark token set that lives inside the package, so the app's own light/dark toggle
+(Settings -> Appearance) keeps working whichever you pick.
 
 **Every one of them also ships a custom loading spinner**, drawn from the palette's name
-or colors: Claude's brand star becomes a stag for Everdeer, a great-wave curl for the
-Kanagawa family, a curled cat for the Catppuccins, a d-pad for Game Boy. Switching theme
-reshapes the glyph immediately, in every open window. The shapes and their spec format
-are catalogued in [baseline/SPINNER_SHAPES.md](../baseline/SPINNER_SHAPES.md).
+or colors: Claude's brand star becomes official distro logos for CachyOS / Arch / Ubuntu / Fedora / NixOS / Mint / LFS, a stag for Everdeer, a great-wave curl for Kanagawa, a curled cat for the Catppuccins, a d-pad for Game Boy. Switching theme reshapes the glyph immediately, in every open window. The shapes and their spec format are catalogued in [baseline/SPINNER_SHAPES.md](../baseline/SPINNER_SHAPES.md).
 
-Mario ships as one of the seven built-ins but carries the gaming category, so the app
-groups it with the gaming palettes - and so does this catalog: the Gaming section below
-has seven cards.
+Mario ships as one of the eight built-ins but carries `"category": "gaming"`, so the app
+groups it into the **Gaming** section alongside the thirteen palettes in `js/gaming_themes.json`
+(`mario`, `playstation`, `gameboy`, `final-fantasy`, `zelda`, `warcraft`, `dragonball`,
+`gta-i`..`gta-vi`, `ark-hangar`). The **Linux** section sits near the top after **Your themes**.
 
 ## How to activate a palette
 
@@ -45,7 +45,9 @@ surface, text, primary accent, secondary accent, error, warning, success, border
 
 **Built-in:** [Sweet](#sweet) · [Nord](#nord) · [Catppuccin Mocha](#catppuccin-mocha) · [Catppuccin Macchiato](#catppuccin-macchiato) · [Catppuccin Frappe](#catppuccin-frappe) · [Catppuccin Latte](#catppuccin-latte)
 
-**Gaming:** [Mario](#mario) · [PlayStation](#playstation) · [Game Boy](#game-boy) · [Final Fantasy](#final-fantasy) · [Zelda](#zelda) · [Warcraft](#warcraft) · [Dragon Ball](#dragon-ball)
+**Linux:** [Arch Linux](#arch-linux) · [CachyOS](#cachyos) · [Ubuntu](#ubuntu) · [Linux Mint](#linux-mint) · [Fedora](#fedora) · [Debian](#debian) · [NixOS](#nixos) · [openSUSE](#opensuse) · [Pop!_OS](#pop_os) · [Manjaro](#manjaro) · [EndeavourOS](#endeavouros) · [Kali Linux](#kali-linux) · [Gentoo](#gentoo) · [Zorin OS](#zorin-os) · [Linux From Scratch](#linux-from-scratch)
+
+**Gaming:** [Mario](#mario) · [PlayStation](#playstation) · [Game Boy](#game-boy) · [Final Fantasy](#final-fantasy) · [Zelda](#zelda) · [Warcraft](#warcraft) · [Dragon Ball](#dragon-ball) · [GTA I](#gta-i) · [GTA II](#gta-ii) · [GTA III](#gta-iii) · [GTA IV](#gta-iv) · [GTA V](#gta-v) · [GTA VI](#gta-vi)
 
 **Community:**
 
@@ -73,7 +75,7 @@ surface, text, primary accent, secondary accent, error, warning, success, border
 ## Built-in themes
 
 The curated themes, each with a hand-drawn loading spinner. Details and the spinner spec
-are in [README.md](README.md#built-in-themes-dual-variant). Mario is the seventh; it is
+are in [README.md](README.md#built-in-themes-dual-variant). Mario is the eighth; it is
 catalogued under [Gaming](#gaming-themes).
 
 ### Sweet
@@ -112,13 +114,109 @@ catalogued under [Gaming](#gaming-themes).
 
 ![Catppuccin Latte palette](palettes/catppuccin-latte.svg)
 
+### Ink Seal
+
+`"activeTheme": "ink-seal"` - rice-paper white (light) / charcoal ink (dark) with cinnabar accent, enso brush-circle spinner
+
+![Ink Seal palette](palettes/ink-seal.svg)
+
+## Linux themes
+
+Fifteen minimal palettes drawn from popular Linux distributions, each with its official logo SVG spinner and a quiet geometric animated backdrop (`js/linux_themes.json`). They appear in the **Linux** section right after **Your themes**.
+
+### Arch Linux
+
+`"activeTheme": "arch-linux"` - ice porcelain & Arch blue (light) / slate & Arch cyan (dark), Arch spear spinner.
+
+![Arch Linux palette](palettes/arch-linux.svg)
+
+### CachyOS
+
+`"activeTheme": "cachyos"` - mint porcelain & oceanic teal (light) / dark carbon teal & cyan (dark), faceted C & orbs `flip` spinner.
+
+![CachyOS palette](palettes/cachyos.svg)
+
+### Ubuntu
+
+`"activeTheme": "ubuntu"` - Yaru warm ivory & Canonical orange (light) / aubergine charcoal (dark), Circle of Friends spinner.
+
+![Ubuntu palette](palettes/ubuntu.svg)
+
+### Linux Mint
+
+`"activeTheme": "linux-mint"` - sage paper & Mint leaf green (light) / Cinnamon dark slate (dark), LM leaf crest spinner.
+
+![Linux Mint palette](palettes/linux-mint.svg)
+
+### Fedora
+
+`"activeTheme": "fedora"` - Adwaita cool porcelain & Fedora blue (light) / deep Adwaita slate (dark), infinity-f spinner.
+
+![Fedora palette](palettes/fedora.svg)
+
+### Debian
+
+`"activeTheme": "debian"` - warm paper & Debian crimson (light) / burgundy-slate & ruby swirl (dark), Debian spiral spinner.
+
+![Debian palette](palettes/debian.svg)
+
+### NixOS
+
+`"activeTheme": "nixos"` - frost porcelain & Nix blue (light) / functional slate & sky lambdas (dark), 6-lambda snowflake spinner.
+
+![NixOS palette](palettes/nixos.svg)
+
+### openSUSE
+
+`"activeTheme": "opensuse"` - Tumbleweed mist & Geeko green (light) / pine slate & emerald-teal (dark), Geeko chameleon spinner.
+
+![openSUSE palette](palettes/opensuse.svg)
+
+### Pop!_OS
+
+`"activeTheme": "pop-os"` - System76 warm cream & teal (light) / Pop-Dark charcoal & COSMIC amber (dark), `P!_` `flip` spinner.
+
+![Pop!_OS palette](palettes/pop-os.svg)
+
+### Manjaro
+
+`"activeTheme": "manjaro"` - Breath mint paper (light) / Breath dark slate & Maia jade (dark), 3-pillar M spinner.
+
+![Manjaro palette](palettes/manjaro.svg)
+
+### EndeavourOS
+
+`"activeTheme": "endeavouros"` - starlight lavender (light) / deep space indigo & periwinkle/coral (dark), tri-color sail spinner.
+
+![EndeavourOS palette](palettes/endeavouros.svg)
+
+### Kali Linux
+
+`"activeTheme": "kali-linux"` - cool steel & cobalt (light) / obsidian cyber slate & Kali blue (dark), coiled dragon spinner.
+
+![Kali Linux palette](palettes/kali-linux.svg)
+
+### Gentoo
+
+`"activeTheme": "gentoo"` - silver-lavender & Portage amethyst (light) / graphite-violet (dark), Gentoo `g`-signet spinner.
+
+![Gentoo palette](palettes/gentoo.svg)
+
+### Zorin OS
+
+`"activeTheme": "zorin-os"` - frost azure & sky blue (light) / midnight glass & electric azure (dark), hexagonal `Z` chevron spinner.
+
+![Zorin OS palette](palettes/zorin-os.svg)
+
+### Linux From Scratch
+
+`"activeTheme": "linux-from-scratch"` - DocBook paper & LFS navy (light) / classic TTY dark & phosphor green (dark), Tux-in-jigsaw `flip` spinner.
+
+![Linux From Scratch palette](palettes/linux-from-scratch.svg)
+
 ## Gaming themes
 
-Seven palettes drawn from games, each with a spinner built for it. They get their own
-divider-separated section in the <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> picker and
-in Settings -> Extra -> Themes. All seven resolve at built-in rank, so `activeTheme` plus
-the slug is all a config needs; the six besides Mario are authored in
-`js/gaming_themes.json`.
+Fourteen palettes drawn from classic and modern games, each with a custom spinner and dual-mode animated SVG backdrop (`mario` + 13 entries in `js/gaming_themes.json`). They appear in the **Gaming** section.
 
 ### Mario
 
@@ -161,6 +259,48 @@ the slug is all a config needs; the six besides Mario are authored in
 `"activeTheme": "dragonball"` - white over a sky backdrop with an orange accent (light) / deep blue with bright orange (dark). Spinner: the 4-star dragon ball, spinning - its orange and red are pinned, so the ball keeps its own colors in both variants
 
 ![Dragon Ball palette](palettes/dragonball.svg)
+
+### GTA I
+
+`"activeTheme": "gta-i"` - 1997 Liberty beige paper (light) / neon pager asphalt (dark), cruiser `flip` spinner.
+
+![GTA I palette](palettes/gta-i.svg)
+
+### GTA II
+
+`"activeTheme": "gta-ii"` - steel concrete (light) / Anywhere City cyber-noir (dark), `II` badge `flip` spinner.
+
+![GTA II palette](palettes/gta-ii.svg)
+
+### GTA III
+
+`"activeTheme": "gta-iii"` - rain concrete (light) / Callahan night radar (dark), radar `III` `flip` spinner.
+
+![GTA III palette](palettes/gta-iii.svg)
+
+### GTA IV
+
+`"activeTheme": "gta-iv"` - Broker overcast steel (light) / HD noir asphalt (dark), Rockstar gold `flip` spinner.
+
+![GTA IV palette](palettes/gta-iv.svg)
+
+### GTA V
+
+`"activeTheme": "gta-v"` - Los Santos daylight (light) / Pacific harbor night (dark), banknote V `flip` spinner.
+
+![GTA V palette](palettes/gta-v.svg)
+
+### GTA VI
+
+`"activeTheme": "gta-vi"` - Leonida golden-hour peach and blush (light) / Vice City plum night with a coral-pink and indigo sunset gradient (dark), sunset-gradient VI block logo `flip` spinner with a sticker gleam.
+
+![GTA VI palette](palettes/gta-vi.svg)
+
+### Ark Hangar
+
+`"activeTheme": "ark-hangar"` - Rhodes Island terminal style with light-grey / charcoal neutrals, cyan-blue accent, hazard stripe and dock HUD backdrop (see [`themes/ark-hangar/NOTICE.md`](ark-hangar/NOTICE.md)), diamond spinner.
+
+![Ark Hangar palette](palettes/ark-hangar.svg)
 
 ## Community palettes
 

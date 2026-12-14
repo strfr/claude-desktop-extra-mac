@@ -559,6 +559,17 @@
     ["path", { d: "M9.4 6.4l6.4 2.5-2.7 1.1-1.1 2.7z" }, SOLID]
   ];
 
+  // A keyboard with keys highlighted: custom keyboard shortcuts.
+  var ICON_SHORTCUTS = [
+    ["rect", { x: "2.4", y: "5.2", width: "19.2", height: "13.6", rx: "2.4" }, STROKE],
+    ["line", { x1: "6", y1: "9.4", x2: "8", y2: "9.4" }, STROKE],
+    ["line", { x1: "11", y1: "9.4", x2: "13", y2: "9.4" }, STROKE],
+    ["line", { x1: "16", y1: "9.4", x2: "18", y2: "9.4" }, STROKE],
+    ["line", { x1: "6", y1: "12.8", x2: "8.5", y2: "12.8" }, STROKE],
+    ["line", { x1: "11.5", y1: "12.8", x2: "18", y2: "12.8" }, STROKE],
+    ["line", { x1: "7.5", y1: "15.8", x2: "16.5", y2: "15.8" }, STROKE]
+  ];
+
   // The rows of our nav group, in render order. Everything that builds, binds or
   // dispatches them iterates THIS list, so a new panel is one entry plus one
   // render function.
@@ -573,6 +584,7 @@
     // upstream's own "Cowork" (NAV_LABELS), and it is not.
     { kind: "cu", label: "Cowork (Linux)", icon: ICON_CU, tooltip: "Cowork and Computer Use on Linux" },
     { kind: "models", label: "Models", icon: ICON_MODELS, tooltip: "Custom models" },
+    { kind: "shortcuts", label: "Custom Shortcuts", icon: ICON_SHORTCUTS },
     { kind: "flags", label: "Anthropic", icon: ICON_FLAGS, tooltip: "Anthropic Features" },
     { kind: "deploy", label: "Deployment", icon: ICON_DEPLOY }
   ];
@@ -1095,17 +1107,19 @@
   // so a source tier we do not know yet is still shown instead of dropped.
   var THEME_SECTIONS = [
     { key: "custom", label: "Your themes" },
+    { key: "linux", label: "Linux" },
     { key: "scenes", label: "Scenes" },
     { key: "gaming", label: "Gaming" },
     { key: "common", label: "Common" },
     { key: "other", label: "More" }
   ];
 
-  // Category wins over source, so a gaming palette is in Gaming wherever it came
-  // from. An entry with no category (or from a registry that does not report one
-  // yet) is bucketed by source exactly as before.
+  // Category wins over source, so linux/scenes/gaming palettes stay
+  // in their sections wherever they came from. An entry with no category (or
+  // from a registry that does not report one yet) falls back to source.
   function themeBucket(entry) {
     var cat = entry.category || "";
+    if (cat === "linux") return "linux";
     if (cat === "scenes") return "scenes";
     if (cat === "gaming") return "gaming";
     var source = entry.source || "";
@@ -1338,7 +1352,7 @@
   function renderPanelTabsRow(panel) {
     return renderToggleRow(panel, {
       title: "Panel tabs",
-      note: "Shows the Code tab's side panels as tabs, so the panel you are using gets the full width. Off gives you the normal split layout back. Applies live.",
+      note: "Switches the Code tab's side panel to Anthropic's own tabbed view (a tab row, a + menu and a launcher when no panel is open), as the macOS app shows it. Turning it on applies live; turning it off returns the split layout after the window reloads.",
       keywords: "layout split divider resize background live preview side by side",
       ariaLabel: "show the Code tab's side panels as tabs instead of a split layout",
       read: "panelTabsRead",
@@ -1353,8 +1367,8 @@
       writeArg: function (next) { return next; },
       toast: function (next) {
         return next
-          ? "Panel tabs on - the Code tab's side panels are now a tab strip"
-          : "Panel tabs off - the side panels are split again";
+          ? "Panel tabs on - the Code tab's side panel now uses tabs"
+          : "Panel tabs off - reload the window to get the split layout back";
       },
       errorPrefix: "Could not change panel tabs: "
     });
@@ -1438,7 +1452,11 @@
         var what = n + " model" + (n === 1 ? "" : "s") + " from " + (res.providers || []).length +
           " provider" + ((res.providers || []).length === 1 ? "" : "s") +
           (noKey.length ? " (no API key for " + noKey.join(", ") + ")" : "");
-        return on ? "on - " + what : "off - " + what + " configured";
+        if (!on) return "off - " + what + " configured";
+        var rs = res.routing;
+        return !rs || rs.ok ? "on - " + what
+          : rs.starting ? "on - " + what + " (listed once the local forwarder has started)"
+          : "on, but not listed right now - " + what + " (" + (rs.reason || "the local forwarder is not running") + ")";
       },
       writeArg: function (next) { return next; },
       toast: function (next) {
@@ -1608,7 +1626,8 @@
   var CUS_API = ["cuStatusRead", "cuStatusTpmEnable", "cuStatusTpmDisable", "cuStatusResetScreenSharing"];
   var CUS_WORD = { ok: "OK", action: "Needs action", na: "Not available", unknown: "Unknown" };
   var CUS_TITLES = { desktop: "This desktop", tpm: "Device key (TPM)", cloud: "Cloud Cowork and Dispatch",
-    kvm: "KVM (/dev/kvm)", vsock: "VM socket (/dev/vhost-vsock)", vmTools: "QEMU, OVMF and virtiofsd", vm: "Local VM" };
+    kvm: "KVM (/dev/kvm)", vsock: "VM socket (/dev/vhost-vsock)", vmTools: "QEMU, OVMF and virtiofsd", vm: "Local VM",
+    lock: "In use by a session", ssh: "Sessions over SSH" };
   // KVM access: the same buttons as TPM; an older preload without these gets
   // the command to run instead of a button.
   var CUS_KVM_API = ["cuStatusKvmEnable", "cuStatusKvmDisable"];
@@ -1776,6 +1795,76 @@
   // hosts (`hosts.status` takes the wait line and a failed read, the others
   // their section's rows). `scope` is the element whose buttons a running
   // action disables; `recheck` the page's Re-check button.
+  // Policy restrictions on Computer Use (cdb-cu-status:read `policy`): every
+  // gate of upstream's enable gate that is active, one sentence each saying
+  // what, who set it and what the user can do. "none" and "unknown" draw
+  // nothing; the app ids come from Anthropic's server and are text only.
+  var CUS_MANAGED_FILE = "/etc/claude-desktop/managed-settings.json";
+  function cusPolicyTexts(policy) {
+    var p = policy && typeof policy === "object" ? policy : {};
+    var out = [];
+    var c = p.compliance && p.compliance.state;
+    if (c === "restricted") {
+      out.push({ key: "compliance", text: "Your Claude organization's compliance (HIPAA) settings turn Computer Use off. " +
+        "Nothing on this computer changes that: ask your organization's admin. After the setting changes, or if you " +
+        "switched organizations, restart Claude." });
+    }
+    var m = p.managed && p.managed.state;
+    if (m === "off") {
+      out.push({ key: "managed", text: "An administrator of this computer turned Computer Use off: computerUseEnabled is " +
+        "false in its device management settings (on Linux " + CUS_MANAGED_FILE + "). Only an administrator of this " +
+        "computer can change it; restart Claude afterwards." });
+    } else if (m === "unreadable") {
+      out.push({ key: "managed", text: "Claude could not read this computer's device management settings (on Linux " +
+        CUS_MANAGED_FILE + ") when it started, so Computer Use stays off. Restart Claude to read them again; if it stays " +
+        "off, ask an administrator of this computer to fix that file." });
+    }
+    var a = p.allowedApps && p.allowedApps.state;
+    if (a === "list") {
+      var apps = Array.isArray(p.allowedApps.apps) ? p.allowedApps.apps.filter(function (x) { return typeof x === "string" && x; }) : [];
+      var n = typeof p.allowedApps.count === "number" && p.allowedApps.count >= apps.length ? p.allowedApps.count : apps.length;
+      var named = apps.join(", ") + (n > apps.length ? ", and " + (n - apps.length) + " more" : "");
+      var lead = "Your Claude organization allows Computer Use only for a list of apps (" + n +
+        (n === 1 ? " app" : " apps") + (named ? ": " + named : "") + "). ";
+      var ask = " Ask your organization's admin about the list; nothing on this computer changes it.";
+      var eff = p.allowedApps.effect;
+      if (eff === "off-wayland") {
+        out.push({ key: "allowedApps", text: lead + "On a Wayland session Computer Use is off while such a list exists, " +
+          "the same as in Anthropic's own build." + ask });
+      } else if (eff === "off-cannot-enforce") {
+        out.push({ key: "allowedApps", text: lead + "Anthropic's own build enforces that list app by app on X11, but this " +
+          "build cannot yet: it names apps by their desktop entry, while the list names them the way Anthropic's build does " +
+          "(by program), so it keeps Computer Use off rather than risk controlling an app outside the list. That is stricter " +
+          "than Anthropic's build." + ask });
+      } else {
+        out.push({ key: "allowedApps", text: lead + "This build keeps Computer Use off while the list exists (on Wayland " +
+          "Anthropic's own build does the same; on X11 it enforces the list per app, which this build cannot do yet)." + ask });
+      }
+    } else if (a === "unreadable") {
+      out.push({ key: "allowedApps", text: "The allowed-apps list Anthropic's server sent for your organization could not " +
+        "be read, so Computer Use stays off, as in Anthropic's own build on every platform. It clears by itself when the " +
+        "server sends a readable list (or none) on its next refresh; restarting Claude asks the server at once. If it " +
+        "stays, ask your organization's admin." });
+    }
+    return out;
+  }
+  function cusPolicyNote(host, policy) {
+    var list = cusPolicyTexts(policy);
+    if (!list.length) return 0;
+    var box = el("div", "cdbx-note cdbx-warn cdbx-cus-policy");
+    box.setAttribute("role", "note");
+    box.appendChild(el("div", "cdbx-cus-policy-lead", "Computer Use is off on this computer:"));
+    var ul = el("ul", "cdbx-cubg-restr");
+    list.forEach(function (r) {
+      var li = el("li", null, r.text);
+      li.setAttribute("data-policy", r.key);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    host.appendChild(box);
+    return list.length;
+  }
+
   function renderCuStatusBlock(scope, hosts, recheck, onState) {
     var running = false;
     var all = [hosts.status, hosts.cloud, hosts.local, hosts.cu];
@@ -1962,8 +2051,32 @@
           "This build's main side does not report the local VM - reinstall to pick it up."));
       }
 
-      // Computer Use: this desktop.
+      // Computer Use: policy restrictions first (they explain "off"
+      // completely), then this desktop.
+      var restricted = cusPolicyNote(hosts.cu, st.policy);
       var desk = cusRow(hosts.cu, "desktop", rows.desktop);
+      if (restricted) {
+        desk.main.appendChild(el("div", "cdbx-note cdbx-cus-policy-row",
+          "Computer Use stays off while the restriction above applies; this row checks only the desktop side."));
+      }
+      // Status facts (not policies), each only when it applies.
+      var lk = st.lock && typeof st.lock === "object" ? st.lock : null;
+      if (lk && lk.state === "held") {
+        cusRow(hosts.cu, "lock", { status: "action",
+          fact: (lk.kind === "code" ? "A Code session" : "A Claude session") + " is using Computer Use right now.",
+          note: "Only one session controls this computer at a time; other sessions are refused until it is done. To free it, " +
+            "let that session's task finish or stop that session. The hold lives only in the running app: if it does not " +
+            "clear after that session has ended, restarting Claude clears it." });
+      } else if (lk && lk.state === "unknown") {
+        cusRow(hosts.cu, "lock", { status: "unknown", fact: "Could not read whether a session is using Computer Use right now.", note: "" });
+      }
+      var ssh = st.policy && st.policy.sshCli && st.policy.sshCli.state;
+      if (ssh === "on") {
+        cusRow(hosts.cu, "ssh", { status: "na",
+          fact: "Computer Use is not available to sessions whose Claude Code runs on another computer over SSH.",
+          note: "Anthropic's server has this rule on for your account. If your session runs Claude Code on a remote host " +
+            "over SSH, start a session on this computer to use Computer Use here." });
+      }
       var shots = cusShotsLine(st.screenshots);
       if (shots) {
         var sl = el("div", "cdbx-note cdbx-cus-shots", shots);
@@ -2044,7 +2157,7 @@
     { id: "cu", title: "Computer Use" }
   ];
 
-  function renderCu(panel) {
+  function renderCu(panel, target) {
     clear(panel);
     var top = el("div", "cdbx-cus-top");
     top.appendChild(el("div", "cdbx-h1", "Cowork (Linux)"));
@@ -2121,6 +2234,35 @@
     CU_ROWS.forEach(function (render) { if (render(cuWrap, panel, ctx)) rows++; });
     if (!rows) opts.remove();
     jsoncFootnote(panel);
+    if (target) {
+      if (target.rowTitle) {
+        flashRowByTitle(panel, target.rowTitle);
+      } else if (target.section) {
+        var secNode = panel.querySelector('[data-cdbx-section="' + target.section + '"]');
+        if (secNode) {
+          try { secNode.scrollIntoView({ block: "start" }); } catch (e) {}
+        }
+      }
+    }
+  }
+
+  function copyTextWithFallback(text, selectNode) {
+    function fallback() {
+      try {
+        if (selectNode) {
+          var r = document.createRange();
+          r.selectNodeContents(selectNode);
+          var sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(r);
+        }
+      } catch (e) {}
+      toast("Selected - press Ctrl+C to copy");
+    }
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") { fallback(); return; }
+      navigator.clipboard.writeText(text).then(function () { toast("Copied"); }, fallback);
+    } catch (e) { fallback(); }
   }
 
   // A copyable command block. There is no other copy button on these pages;
@@ -2132,20 +2274,7 @@
     var copy = el("button", "cdbx-btn cdbx-cubg-copy", "Copy");
     copy.type = "button";
     copy.addEventListener("click", function () {
-      function fallback() {
-        try {
-          var r = document.createRange();
-          r.selectNodeContents(pre);
-          var sel = window.getSelection();
-          sel.removeAllRanges();
-          sel.addRange(r);
-        } catch (e) {}
-        toast("Selected - press Ctrl+C to copy");
-      }
-      try {
-        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") { fallback(); return; }
-        navigator.clipboard.writeText(text).then(function () { toast("Copied"); }, fallback);
-      } catch (e) { fallback(); }
+      copyTextWithFallback(text, pre);
     });
     wrap.appendChild(pre);
     wrap.appendChild(copy);
@@ -2577,6 +2706,45 @@
     });
   }
 
+  function makeCollapsible(rowNode, aside, bodyId, openLabel, closeLabel) {
+    if (!rowNode || !aside) return null;
+    rowNode.classList.add("cdbx-row-wide");
+    var btn = el("button", "cdbx-btn cdbx-fold-btn");
+    btn.type = "button";
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", bodyId);
+    var lbl = document.createElement("span");
+    lbl.textContent = openLabel;
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "cdbx-fold-chev");
+    svg.setAttribute("viewBox", "0 0 12 12");
+    svg.setAttribute("aria-hidden", "true");
+    var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M3 4.5l3 3 3-3");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.5");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(path);
+    btn.appendChild(lbl);
+    btn.appendChild(svg);
+    aside.insertBefore(btn, aside.firstChild);
+    var body = el("div", "cdbx-fold-body");
+    body.id = bodyId;
+    body.hidden = true;
+    rowNode.appendChild(body);
+    var open = false;
+    function setOpen(next) {
+      open = !!next;
+      body.hidden = !open;
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      lbl.textContent = open ? closeLabel : openLabel;
+    }
+    btn.addEventListener("click", function () { setOpen(!open); });
+    return { btn: btn, body: body, isOpen: function () { return open; }, setOpen: setOpen };
+  }
+
   // --- Code: explicit additional authors, scoped to a GitHub server ---------
   function renderAutoFixAuthorRow(panel) {
     var api = window.cdbExtra;
@@ -2612,8 +2780,13 @@
     var state = el("div", "cdbx-state", "Loading...");
     state.setAttribute("role", "status");
     state.setAttribute("aria-live", "polite");
-    main.appendChild(label); main.appendChild(editor); main.appendChild(save); main.appendChild(state);
-    row.appendChild(main); host.appendChild(row); panel.appendChild(head); panel.appendChild(host);
+    main.appendChild(state);
+    row.appendChild(main);
+    var aside = el("div", "cdbx-row-aside");
+    row.appendChild(aside);
+    var fold = makeCollapsible(row, aside, "cdbx-autofix-authors-body", "Edit", "Hide");
+    fold.body.appendChild(label); fold.body.appendChild(editor); fold.body.appendChild(save);
+    host.appendChild(row); panel.appendChild(head); panel.appendChild(host);
     var busy = false, locked = true;
     function show(res) {
       if (failed(res) || !Array.isArray(res.entries)) {
@@ -2641,6 +2814,83 @@
       }, function (e) {
         busy = false; area.disabled = locked; save.disabled = locked;
         state.textContent = "Could not save trusted authors: " + String(e);
+      });
+    });
+    return { head: head, host: host, spec: spec };
+  }
+
+  // --- Code: text added to every new Code session's system prompt -----------
+  // An editor whose empty state is upstream's behavior, like the trusted
+  // authors above: nothing to switch on, clearing the text turns it off.
+  function renderCodeInstructionsRow(panel) {
+    var api = window.cdbExtra;
+    if (!api || typeof api.codeInstructionsRead !== "function" || typeof api.codeInstructionsSet !== "function") return;
+    var spec = {
+      title: "Code session instructions",
+      note: "Text added to the system prompt of every new Code session, after Anthropic's own and before " +
+        "your organization's instructions. Empty by default, which leaves sessions as Anthropic ships them. " +
+        "Applies live to the next new session; side chats do not get it.",
+      keywords: "system prompt append custom instructions claude code session persona rules"
+    };
+    var head = el("div", "cdbx-sec-h");
+    var host = el("div", "cdbx-list");
+    var row = el("div", "cdbx-row");
+    var main = el("div", "cdbx-row-main");
+    main.appendChild(el("div", "cdbx-id", spec.title));
+    main.appendChild(el("div", "cdbx-note", spec.note));
+    var label = el("label", "cdbx-note", "Instructions for Claude in Code sessions");
+    label.htmlFor = "cdbx-code-instructions";
+    var area = el("textarea", "cdbx-area cdbx-area-tall");
+    var editor = el("div", "cdbx-areawrap");
+    editor.appendChild(area);
+    area.id = label.htmlFor;
+    area.rows = 6;
+    area.maxLength = 500000;
+    area.spellcheck = false;
+    area.placeholder = "Answer in Portuguese. Run the tests before you say a change works.";
+    area.disabled = true;
+    var save = el("button", "cdbx-btn", "Save instructions");
+    save.type = "button";
+    save.disabled = true;
+    var state = el("div", "cdbx-state", "Loading...");
+    state.setAttribute("role", "status");
+    state.setAttribute("aria-live", "polite");
+    main.appendChild(state);
+    row.appendChild(main);
+    var aside = el("div", "cdbx-row-aside");
+    row.appendChild(aside);
+    var fold = makeCollapsible(row, aside, "cdbx-code-instructions-body", "Edit", "Hide");
+    fold.body.appendChild(label); fold.body.appendChild(editor); fold.body.appendChild(save);
+    host.appendChild(row); panel.appendChild(head); panel.appendChild(host);
+    var busy = false, locked = true;
+    function show(res) {
+      if (failed(res) || typeof res.text !== "string") {
+        state.textContent = "Unavailable: " + reason(res); return;
+      }
+      locked = !!res.lockedByJsonc;
+      if (typeof res.max === "number" && res.max > 0) area.maxLength = res.max;
+      area.value = res.text;
+      area.disabled = locked; save.disabled = locked;
+      var used = res.text.trim() ? res.text.length + " characters added to new Code sessions" : "off - sessions are Anthropic's";
+      if (typeof res.max === "number") used += " (limit " + res.max + ")";
+      state.textContent = (res.warning || used) +
+        (locked ? " - set in claude-desktop-extra.jsonc; edit that file to change this" : "");
+    }
+    api.codeInstructionsRead().then(show, function (e) { state.textContent = "Unavailable: " + String(e); });
+    save.addEventListener("click", function () {
+      if (busy || locked) return;
+      busy = true; save.disabled = true; area.disabled = true; state.textContent = "Saving...";
+      api.codeInstructionsSet(area.value).then(function (res) {
+        busy = false;
+        if (failed(res)) {
+          area.disabled = locked; save.disabled = locked;
+          state.textContent = "Could not save the instructions: " + reason(res); return;
+        }
+        show(res);
+        toast(res.text ? "Code session instructions saved" : "Code session instructions cleared");
+      }, function (e) {
+        busy = false; area.disabled = locked; save.disabled = locked;
+        state.textContent = "Could not save the instructions: " + String(e);
       });
     });
     return { head: head, host: host, spec: spec };
@@ -3374,7 +3624,10 @@
       });
       state.parentNode.insertBefore(checks, state.nextSibling);
     }
-    main.appendChild(form);
+    var rowNode = row.host.querySelector(".cdbx-row");
+    var aside = rowNode && rowNode.querySelector(".cdbx-row-aside");
+    var fold = makeCollapsible(rowNode, aside, "cdbx-jira-config", "Configure", "Hide");
+    (fold ? fold.body : main).appendChild(form);
     var busy = false, last = null;
     function controls() {
       var keyring = !!(last && last.keyringOk), saved = !!(last && last.tokenSet), on = !!(last && last.enabled);
@@ -3441,7 +3694,12 @@
       });
     });
     var toggle = row.host.querySelector(".cdbx-switch");
-    if (toggle) toggle.addEventListener("click", function () { setTimeout(function () { api.jiraPrefRead().then(show, function () {}); }, 300); });
+    if (toggle) toggle.addEventListener("click", function () {
+      if (fold && toggle.getAttribute("aria-checked") !== "true" && (!last || !last.site || !last.tokenSet)) {
+        fold.setOpen(true);
+      }
+      setTimeout(function () { api.jiraPrefRead().then(show, function () {}); }, 300);
+    });
     controls();
     api.jiraPrefRead().then(show, function (e) { state.textContent = "Unavailable: " + String(e); });
     return row;
@@ -3605,6 +3863,37 @@
           : "Theme picker off - Ctrl+Shift+T does nothing";
       },
       errorPrefix: "Could not change the theme picker: "
+    });
+  }
+
+  function renderCustomShortcutsRow(panel) {
+    return renderToggleRow(panel, {
+      title: "Custom shortcuts",
+      note: "Assign custom keyboard shortcuts for Voice mode, New voice chat, Read Aloud, and Send now on queued messages. Configure bindings in Settings > Extra > Custom Shortcuts. Off and unbound by default; applies live.",
+      links: [{ text: "Settings > Extra > Custom Shortcuts", kind: "shortcuts" }],
+      keywords: "hotkey keybind voice mode speech tts read aloud dictate send now queue queued shortcut",
+      ariaLabel: "enable custom keyboard shortcuts",
+      read: "customShortcutsRead",
+      write: "customShortcutsSet",
+      lockFile: "claude-desktop-extra.jsonc",
+      isOn: function (res) { return res.enabled === true; },
+      describe: function (on, res) {
+        var bound = res && typeof res.boundCount === "number" ? res.boundCount : 0;
+        if (!bound) {
+          return on
+            ? "on - no shortcut keys assigned yet (Settings > Extra > Custom Shortcuts)"
+            : "off - no shortcut keys assigned yet (Settings > Extra > Custom Shortcuts)";
+        }
+        var what = bound + " shortcut" + (bound === 1 ? "" : "s") + " assigned";
+        return on ? "on - " + what : "off - " + what;
+      },
+      writeArg: function (next) { return next; },
+      toast: function (next) {
+        return next
+          ? "Custom shortcuts on - configured keys are active now"
+          : "Custom shortcuts off - configured keys stay saved but inactive";
+      },
+      errorPrefix: "Could not change custom shortcuts: "
     });
   }
 
@@ -3801,6 +4090,8 @@
       off.value = "off";
       select.appendChild(off);
 
+      var linuxGroup = el("optgroup");
+      linuxGroup.label = "Linux Scenes";
       var scenesGroup = el("optgroup");
       scenesGroup.label = "Animated Scenes";
       var gamingGroup = el("optgroup");
@@ -3808,9 +4099,11 @@
       state.entries.forEach(function (e) {
         var opt = el("option", null, e.displayName || e.id);
         opt.value = e.id;
-        if (e.category === "gaming") gamingGroup.appendChild(opt);
+        if (e.category === "linux") linuxGroup.appendChild(opt);
+        else if (e.category === "gaming") gamingGroup.appendChild(opt);
         else scenesGroup.appendChild(opt);
       });
+      if (linuxGroup.children.length) select.appendChild(linuxGroup);
       if (scenesGroup.children.length) select.appendChild(scenesGroup);
       if (gamingGroup.children.length) select.appendChild(gamingGroup);
       select.value = state.backdrop || "";
@@ -3847,12 +4140,110 @@
     return { refresh: function () { fetchState().then(draw); } };
   }
 
-  function renderThemes(panel) {
+  function renderTransparentChatComposerRow(panel) {
+    return renderToggleRow(panel, {
+      section: "Message input appearance",
+      title: "Frosted message input",
+      note: "Replace the solid strip with a rounded frosted input panel. Applies live, with themes on or off. Approval cards keep their backgrounds. Scrolling text may show behind surrounding controls.",
+      keywords: "composer chat bar blur glass translucent footer strip",
+      ariaLabel: "Frosted message input",
+      read: "transparentChatComposerRead", write: "transparentChatComposerSet",
+      hideIf: function (res) { return failed(res) && /Linux only/.test(reason(res)); },
+      isOn: function (r) { return r.enabled === true; },
+      writeArg: function (on) { return on; },
+      describe: function (on) { return on ? "on - rounded frosted input panel" : "off - original message input appearance"; },
+      lockFile: "claude-desktop-extra.jsonc",
+      errorPrefix: "Could not change message input appearance: ",
+      toast: function (on) { return on ? "Frosted message input enabled" : "Original message input appearance restored"; }
+    });
+  }
+
+  function renderFrostedReplyFieldRow(panel) {
+    return renderToggleRow(panel, {
+      section: "Message input appearance",
+      sharedSection: true,
+      title: "Frost only the input field",
+      note: "Keep frost inside the rounded input field instead of the larger panel. Requires Frosted message input. Applies live; off uses the rounded outer panel.",
+      keywords: "composer chat bar blur glass translucent footer strip",
+      ariaLabel: "Frost only the input field",
+      read: "frostedReplyFieldRead", write: "frostedReplyFieldSet",
+      hideIf: function (res) { return failed(res) && /Linux only/.test(reason(res)); },
+      isOn: function (r) { return r.enabled === true; },
+      writeArg: function (on) { return on; },
+      describe: function (on) { return on ? "on - compact input-field frost" : "off - outer-panel frost"; },
+      lockFile: "claude-desktop-extra.jsonc",
+      errorPrefix: "Could not change frost placement: ",
+      toast: function (on) { return on ? "Input-field frost enabled" : "Outer-panel frost restored"; }
+    });
+  }
+
+  function renderSidebarSessionsRow(panel) {
+    return renderToggleRow(panel, {
+      title: "Sessions in the sidebar",
+      note: "Add a Sessions row under Search in the Chat and Code tab sidebars (manageable in Edit sidebar and More). " +
+        "Opens the full list with Active and Archived tabs. Applies live.",
+      keywords: "sessions archived archive list view all history sidebar nav chat recents",
+      ariaLabel: "Sessions in the sidebar",
+      read: "sidebarSessionsRead", write: "sidebarSessionsSet",
+      hideIf: function (res) { return failed(res) && /Linux only/.test(reason(res)); },
+      isOn: function (r) { return r.enabled === true; },
+      writeArg: function (on) { return on; },
+      describe: function (on) { return on ? "on - Sessions row in the sidebar" : "off - upstream sidebar"; },
+      lockFile: "claude-desktop-extra.jsonc",
+      errorPrefix: "Could not change the Sessions row: ",
+      toast: function (on) { return on ? "Sessions row added to the sidebar" : "Sessions row removed"; }
+    });
+  }
+
+  function renderGithubAlertsRow(panel) {
+    return renderToggleRow(panel, {
+      section: "Chat appearance",
+      title: "GitHub alert callouts",
+      note: "Render markdown alerts (a blockquote opening with [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or " +
+        "[!CAUTION]) as coloured callouts with a label instead of the literal marker. Applies live to open chats.",
+      keywords: "markdown alert note tip warning caution callout blockquote github admonition",
+      ariaLabel: "GitHub alert callouts",
+      read: "githubAlertsRead", write: "githubAlertsSet",
+      hideIf: function (res) { return failed(res) && /Linux only/.test(reason(res)); },
+      isOn: function (r) { return r.enabled === true; },
+      writeArg: function (on) { return on; },
+      describe: function (on) { return on ? "on - alerts render as callouts" : "off - alert markers stay literal text"; },
+      lockFile: "claude-desktop-extra.jsonc",
+      errorPrefix: "Could not change alert rendering: ",
+      toast: function (on) { return on ? "GitHub alert callouts enabled" : "Alert rendering restored"; }
+    });
+  }
+
+  function renderGithubAlertIconsRow(panel) {
+    return renderToggleRow(panel, {
+      section: "Chat appearance",
+      sharedSection: true,
+      title: "Alert icons",
+      note: "Show a small icon before the label of every callout. Off by default: the accent bar and the label " +
+        "highlight the alert on their own. Requires GitHub alert callouts. Applies live.",
+      keywords: "markdown alert callout icon glyph label",
+      ariaLabel: "Alert icons",
+      read: "githubAlertIconsRead", write: "githubAlertIconsSet",
+      hideIf: function (res) { return failed(res) && /Linux only/.test(reason(res)); },
+      isOn: function (r) { return r.enabled === true; },
+      writeArg: function (on) { return on; },
+      describe: function (on) { return on ? "on - icon before each label" : "off - label only"; },
+      lockFile: "claude-desktop-extra.jsonc",
+      errorPrefix: "Could not change alert icons: ",
+      toast: function (on) { return on ? "Alert icons enabled" : "Alert icons off"; }
+    });
+  }
+
+  function renderThemes(panel, target) {
     clear(panel);
     panel.appendChild(el("div", "cdbx-h1", "Themes"));
     panel.appendChild(el("div", "cdbx-sub",
       "Every theme this build knows about: built-ins, the bundled community palettes and your own. " +
       "Colors apply live in every window; a theme's custom spinner shape needs a restart."));
+
+    renderTransparentChatComposerRow(panel);
+    renderFrostedReplyFieldRow(panel);
+    if (target && target.rowTitle) flashRowByTitle(panel, target.rowTitle);
 
     var status = el("div", "cdbx-empty", "Loading themes...");
     panel.appendChild(status);
@@ -3869,7 +4260,7 @@
       search.type = "search";
       search.placeholder = "Filter " + result.entries.length + " themes";
       panel.appendChild(search);
-      focusFilter(search);
+      if (!(target && target.rowTitle)) focusFilter(search);
 
       var host = el("div", "cdbx-sections");
       panel.appendChild(host);
@@ -3953,10 +4344,13 @@
         var buckets = {};
         var shown = 0;
         result.entries.forEach(function (entry) {
+          var catMatch =
+            entry.category === "linux" && "linux distro distros".indexOf(needle) >= 0;
           if (needle &&
               (entry.displayName || "").toLowerCase().indexOf(needle) < 0 &&
               (entry.name || "").toLowerCase().indexOf(needle) < 0 &&
               (entry.category || "").toLowerCase().indexOf(needle) < 0 &&
+              !catMatch &&
               (entry.backdrop || "").toLowerCase().indexOf(needle) < 0 &&
               (entry.blurb || "").toLowerCase().indexOf(needle) < 0) return;
           var key = themeBucket(entry);
@@ -3985,7 +4379,12 @@
       }
 
       search.addEventListener("input", function () { draw(search.value); });
-      draw("");
+      var initFilter = (target && target.filter) ? String(target.filter) : "";
+      if (initFilter) search.value = initFilter;
+      draw(initFilter);
+      if (target && target.rowTitle) {
+        setTimeout(function () { flashRowByTitle(panel, target.rowTitle); }, 0);
+      }
     }, function (err) {
       status.className = "cdbx-error";
       status.textContent = "Themes are unavailable: " + (err && err.message ? err.message : String(err));
@@ -4006,8 +4405,8 @@
   //     the git IPC rewrite stops or starts at once; the page half re-reads
   //     state() on a 5s poll and mounts or tears down the dropdown and the
   //     expand button with it.
-  //   * panel tabs - same shape: the page half polls state() every 5s and
-  //     setEnabled(false) removes the tab bar and untags the columns.
+  //   * panel tabs - the page half polls state() and switches the side panel
+  //     to upstream's tabbed mode; switching it off takes a window reload.
   //   * theme picker - the hotkey re-reads the config file on every press.
   //   * tray icon - the set handler re-runs upstream's crash-contained tray
   //     update (globalThis.__cdbTrayRefresh), which re-asks the patched selector.
@@ -4030,10 +4429,12 @@
   // a row does.
   var FEATURE_GROUPS = [
     { title: "Code", sub: "Code tab: panels, files, diffs and sessions", items: [
+      renderSidebarSessionsRow,
       renderPanelTabsRow,
       renderFilesQuickOpenRow,
       renderDiffViewsRow,
       renderTranscriptLimitsRow,
+      renderCodeInstructionsRow,
       renderSessionStartAlwaysAllowRow,
       renderJiraTrackerRow,
       { title: "Pull requests", sub: "Auto-fix and auto-archive for your GitHub PRs", items: [
@@ -4049,6 +4450,11 @@
       renderTrayIconRow,
       renderThemePickerRow,
       renderAnimationSaverRow,
+      renderCustomShortcutsRow,
+      renderTransparentChatComposerRow,
+      renderFrostedReplyFieldRow,
+      renderGithubAlertsRow,
+      renderGithubAlertIconsRow,
       renderDevToolsRow
     ] },
     { title: "Models and 3P", sub: "Extra models and gateway options", items: [
@@ -4060,7 +4466,7 @@
     ] }
   ];
 
-  function renderFeatures(panel) {
+  function renderFeatures(panel, target) {
     clear(panel);
     panel.appendChild(el("div", "cdbx-h1", "Community Features"));
     panel.appendChild(el("div", "cdbx-sub",
@@ -4110,7 +4516,7 @@
     // Nothing to filter is not a filter bar: an install whose preload predates
     // every one of these switches gets the explanation below instead.
     if (!rows.length) search.style.display = "none";
-    else focusFilter(search);
+    else if (!(target && target.rowTitle)) focusFilter(search);
 
     var empty = el("div", "cdbx-empty", rows.length
       ? "No feature matches that filter."
@@ -4143,7 +4549,10 @@
     }
 
     search.addEventListener("input", function () { draw(search.value); });
-    draw("");
+    var initFilter = (target && target.filter) ? String(target.filter) : "";
+    if (initFilter) search.value = initFilter;
+    draw(initFilter);
+    if (target && target.rowTitle) flashRowByTitle(panel, target.rowTitle);
 
     jsoncFootnote(panel);
   }
@@ -4205,6 +4614,109 @@
     });
   }
 
+  // Context sizes offered on the model form (js/custom_models_main.js
+  // CONTEXT_MODES).
+  var CONTEXT_LABELS = [
+    ["1m", "1M - listed as claude-<id>[1m], under its plain name"],
+    ["200k", "200k - listed as claude-<id>"],
+    ["128k", "128k - listed as claude-<id>"],
+    ["both", "both - two entries, \"<name>\" (200k) and \"<name> 1M\", like Sonnet and Opus"]
+  ];
+  var SHARED_CONTEXT_NOTE = "In a session, the smallest size among the custom models that are not listed as 1M is used for all of them.";
+  var NO_KEY_REMOTE = "This endpoint is not on this computer: requests to it go out without a key.";
+
+  // ---- Ollama context lines (issue #377) ------------------------------------
+  // Ollama runs every model with a small default context unless the user
+  // raises it; the app's requests are far larger, and the context cannot be
+  // set per request. Measured 2026-12 on Ollama 0.40.21/0.40.22 - re-measure
+  // when the app's prompts grow, and change the number and its wording together:
+  //   a Code tab session on the Models-page route: about 47,000 tokens in its
+  //     first request, so a context at or below OLLAMA_CODE_MIN is too small;
+  //   3P mode: a Chat request about 15,000 tokens with Desktop home "no-vm"
+  //     and about 32,000 with the default home, a Code session about 30,000,
+  //     so a context below OLLAMA_3P_MIN is too small.
+  var OLLAMA_CODE_MIN = 48000;
+  var OLLAMA_CODE_REQUEST = "47,000";
+  var OLLAMA_3P_MIN = 32000;
+  var OLLAMA_3P_TOO_SMALL = " A context below 32,000 tokens is too small for this app: a Chat request is about 15,000 tokens with Desktop home \"no-vm\" and " +
+    "about 32,000 with the default home, a Code session about 30,000. Ollama refuses longer prompts " +
+    "(\"the prompt is longer than the context length\") or cuts them, and the answers stop making sense. " +
+    "Raise the context in Ollama: start it with OLLAMA_CONTEXT_LENGTH=64000, or use a model copy made with " +
+    "\"PARAMETER num_ctx\" and put its name in the Model list (Ollama recipe, step 2).";
+  // 49152 -> "49,152", whatever the locale.
+  function fmtTokens(n) {
+    return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+  function windowLabel(n) {
+    return n >= 1000000 ? "1M" : Math.round(n / 1000) + "k";
+  }
+  function ollamaShown(name) { return String(name || "").replace(/:latest$/, ""); }
+  function validOllamaContext(n) { return typeof n === "number" && isFinite(n) && n > 0; }
+  // " 20% of the model runs on the CPU, ..." for a known share below 100 %.
+  function ollamaCpuSentence(gpuPercent, subject) {
+    if (typeof gpuPercent !== "number" || !isFinite(gpuPercent) || gpuPercent >= 100) return "";
+    var cpu = Math.max(1, Math.round(100 - gpuPercent));
+    return " " + cpu + "% of " + subject + " runs on the CPU, which slows every turn.";
+  }
+  // The Models page test line: {text, bad}. o is the test result's ollama
+  // field ({context, gpuPercent, window}); without one the line is as before.
+  function modelsTestText(id, r) {
+    var head = "Provider " + id + " answered (" + r.model + ", HTTP " + r.status + ")";
+    var o = r && r.ollama;
+    if (!o || typeof o !== "object" || !validOllamaContext(o.context)) return { text: head, bad: false };
+    var ctx = fmtTokens(o.context);
+    var cpu = ollamaCpuSentence(o.gpuPercent, "the model");
+    var win = validOllamaContext(o.window) ? o.window : 1000000;
+    if (o.context <= OLLAMA_CODE_MIN) {
+      return { bad: true, text: head + ", but Ollama runs it with a context of " + ctx + " tokens. " +
+        "A Code session's own request is about " + OLLAMA_CODE_REQUEST + " tokens, so Ollama refuses or cuts the prompt at once or after a few turns. " +
+        "Raise the context in Ollama: start it with OLLAMA_CONTEXT_LENGTH=64000 or more, or use a model copy made with " +
+        "\"PARAMETER num_ctx\" (Ollama recipe, step 2)." + cpu };
+    }
+    if (o.context < win) {
+      return { bad: true, text: head + ". Ollama runs it with a context of " + ctx + " tokens, less than the " +
+        windowLabel(win) + " declared here: a long session reaches Ollama's limit before the app compacts the " +
+        "conversation. Raise the context in Ollama or keep sessions short." + cpu };
+    }
+    return { bad: false, text: head + ". Ollama runs it with a context of " + ctx + " tokens." + cpu };
+  }
+  // The Deployment page line under "Gateway base URL": {text, bad}, or null
+  // (not Ollama, or no answer: nothing is shown).
+  function deployOllamaText(o) {
+    if (!o || typeof o !== "object" || typeof o.version !== "string" || !o.version || !Array.isArray(o.models)) return null;
+    var models = o.models.filter(function (m) { return m && typeof m.name === "string" && validOllamaContext(m.context); });
+    var text = "Ollama " + o.version + " answers at this address.";
+    if (!models.length) {
+      return { bad: false, text: text + " No model is loaded right now: send a first message, then use \"check again\" to see the context it runs with." };
+    }
+    if (models.length === 1) {
+      text += " Loaded now: " + ollamaShown(models[0].name) + " with a context of " + fmtTokens(models[0].context) + " tokens.";
+    } else {
+      text += " Loaded now: " + models.map(function (m) {
+        return ollamaShown(m.name) + " (" + fmtTokens(m.context) + ")";
+      }).join(", ") + ".";
+    }
+    var bad = models.some(function (m) { return m.context < OLLAMA_3P_MIN; });
+    if (bad) text += OLLAMA_3P_TOO_SMALL;
+    models.forEach(function (m) {
+      text += ollamaCpuSentence(m.gpuPercent, models.length === 1 ? "the model" : ollamaShown(m.name));
+    });
+    return { bad: bad, text: text };
+  }
+  var MODEL_LIMITS = [
+    "Custom models run in local Code sessions on this computer only - not in Chat, SSH, WSL or Cowork sessions. To run Chat and Cowork on your own models, use third-party inference (Extra -> Deployment); it replaces the claude.ai login for this profile.",
+    "While custom models are on, Remote Control is not available in Code sessions.",
+    "Programs started inside a Code session (shell commands, hooks, MCP servers) can reach the local forwarder and use these providers.",
+    "Custom models that are not listed as 1M share one context size per session: the smallest one declared."
+  ];
+  // localhost (also "localhost."), 127.0.0.0/8 and [::1] - the same rule as
+  // loopbackUrl() in js/custom_models_main.js.
+  function loopbackUrl(u) {
+    var h;
+    try { h = new URL(String(u)).hostname.toLowerCase(); } catch (e) { return false; }
+    h = h.replace(/\.$/, "");
+    return h === "localhost" || h === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+  }
   function drawModels(panel, state) {
     var host = el("div", "cdbx-models");
     panel.appendChild(host);
@@ -4251,8 +4763,13 @@
       if (!st.configured) {
         stateLine.textContent = "No model configured yet - add a provider and a model below.";
       } else if (st.enabled) {
-        stateLine.textContent = "On - " + n + " model" + (n === 1 ? "" : "s") + " from " + usable +
-          " provider" + (usable === 1 ? "" : "s") + " in the Code picker" +
+        // Agrees with the routing state: models are only in the picker while
+        // the local forwarder routes them.
+        var what = n + " model" + (n === 1 ? "" : "s") + " from " + usable + " provider" + (usable === 1 ? "" : "s");
+        var rs = st.routing;
+        stateLine.textContent = (!rs || rs.ok ? "On - " + what + " in the Code picker"
+          : rs.starting ? "On - " + what + "; they are listed once the local forwarder has started"
+          : "On, but not listed right now - " + what + " configured; the note below says why") +
           (st.lockedByJsonc ? " (switch set in claude-desktop-extra.jsonc)" : "");
       } else {
         stateLine.textContent = "Off - " + n + " model" + (n === 1 ? "" : "s") + " configured but not listed" +
@@ -4263,6 +4780,19 @@
         stMain.appendChild(el("div", "cdbx-note cdbx-models-off",
           "Nothing on this page is in use while the switch is off: the picker does not list these models and " +
           "no session is routed. The settings below are kept for when it is on."));
+      }
+      // Routing: say that the Code tab's requests pass through the app (and
+      // what that costs), that it is starting, or why the models are not
+      // listed (another gateway, no socket...).
+      if (st.enabled && st.routing) {
+        stMain.appendChild(st.routing.ok
+          ? el("div", "cdbx-note cdbx-models-routing",
+            "While Custom models is on, the Code tab's requests pass through a local forwarder inside this app: " +
+            "requests for these models go to their providers, every other request goes on to Anthropic unchanged.")
+          : st.routing.starting
+            ? el("div", "cdbx-note cdbx-models-routing", "The local forwarder for these models is starting.")
+            : el("div", "cdbx-note cdbx-models-warn cdbx-models-routing",
+              "These models are not listed right now: " + (st.routing.reason || "the local forwarder is not running") + "."));
       }
       stRow.appendChild(stMain);
       var stAside = el("div", "cdbx-row-aside");
@@ -4288,6 +4818,17 @@
       stRow.appendChild(stAside);
       stList.appendChild(stRow);
       host.appendChild(stList);
+      // What custom models cannot do, always in view - switch on or off.
+      var limits = el("div", "cdbx-note cdbx-models-limits");
+      limits.setAttribute("role", "note");
+      var limitList = el("ul", "cdbx-cubg-restr");
+      MODEL_LIMITS.forEach(function (t) {
+        var li = el("li", null);
+        setLinkedText(li, t, [{ text: "Deployment", kind: "deploy" }]);
+        limitList.appendChild(li);
+      });
+      limits.appendChild(limitList);
+      host.appendChild(limits);
       if (st.configured && !st.lockedByJsonc) {
         // The picker is drawn from the page's bootstrap: a new model shows up
         // there after a reload of the Code tab (the routing itself is live).
@@ -4506,8 +5047,8 @@
 
       var files = el("div", "cdbx-note cdbx-models-files",
         "Keys are stored in " + (st.paths && st.paths.secrets) + " (0600), never in the files below. " +
-        "Routing changes (a key, a model, a provider) reach open sessions at once through " + (st.paths && st.paths.routes) +
-        ". New models show in the picker after the Code tab reloads. Sub-agent types, the default sub-agent " +
+        "Routing changes (a key, a model, a provider) reach open sessions at once. " +
+        "New models show in the picker after the Code tab reloads. Sub-agent types, the default sub-agent " +
         "model, the small/fast model and the system-prompt line are handed to each session as it opens. A " +
         "session opened while custom models were off needs reopening.");
       host.appendChild(files);
@@ -4529,11 +5070,15 @@
         (p.native ? " - Anthropic's API on your API credit: the CLI's requests go as they are (prompt caching kept), " +
           "Claude models listed as claude-" + p.id + "-<model> next to the subscription's" : "") +
         (p.locked ? " - locked: this provider and its models are edited in that file, not here" : "")));
-      var keyLine = p.keyOk
+      var keyLine = p.keyNotNeeded === true || (p.noKey && p.keySource === "none") ? "API key: not needed"
+        : p.keyOk
         ? "API key: " + ({ value: "in the config file", env: "from the environment", file: "from a key file", stored: "stored" })[p.keySource]
         : "API key: MISSING - sessions on these models fail until one is set";
       main.appendChild(el("div", "cdbx-state" + (p.keyOk ? "" : " cdbx-models-warn"), keyLine +
-        " - effort levels " + (p.effort || []).join("/")));
+        " - effort levels " + (p.effort || []).join("/") +
+        (p.sessionHeader ? " - session header " + p.sessionHeader : "")));
+      // Keyless, but not on this machine: say what that means.
+      if (p.noKeyRemote) main.appendChild(el("div", "cdbx-note cdbx-models-warn cdbx-models-nokey-remote", NO_KEY_REMOTE));
       // Models skipped because even under this provider's prefix they would
       // be listed with one of Anthropic's own ids (a provider named "opus"):
       // they are not in the list below, so they are named here, with a way
@@ -4567,7 +5112,7 @@
       var aside = el("div", "cdbx-row-aside");
       var test = el("button", "cdbx-clear", "test");
       test.type = "button";
-      test.title = "Send a minimal request to the first model with the stored key";
+      test.title = "Send a minimal request to the first model" + (p.keyNotNeeded === true || (p.noKey && p.keySource === "none") ? " (no key needed)" : " with the stored key");
       function showTest(text, bad) {
         testLine.textContent = text;
         testLine.className = "cdbx-note cdbx-models-testline" + (bad ? " cdbx-models-warn" : "");
@@ -4584,7 +5129,7 @@
           test.disabled = false;
           test.textContent = "test";
           if (failed(r)) showTest("Provider " + p.id + ": " + reason(r), true);
-          else showTest("Provider " + p.id + " answered (" + r.model + ", HTTP " + r.status + ")");
+          else { var tt = modelsTestText(p.id, r); showTest(tt.text, tt.bad); }
         }, function (err) {
           test.disabled = false;
           test.textContent = "test";
@@ -4630,7 +5175,7 @@
         rm.appendChild(el("div", "cdbx-id", m.name + (m.name !== m.id && m.name.indexOf(m.id + " (") !== 0 ? "  (" + m.id + ")" : "")));
         var traits = [];
         traits.push("in the picker as " + (Array.isArray(m.listedAs) && m.listedAs.length ? m.listedAs.join(" and ") : m.alias));
-        traits.push(m.context === "1m" ? "1M context" : m.context === "both" ? "200k and a 1M twin" : "200k context");
+        traits.push(m.context === "1m" ? "1M context" : m.context === "both" ? "200k and a 1M twin" : (m.context || "200k") + " context");
         traits.push(m.thinking ? "default effort " + m.effortDefault : "no thinking");
         traits.push(m.vision ? "images" : "no images");
         traits.push(m.webSearch === false ? "no web search tool" : "web search tool");
@@ -4821,16 +5366,33 @@
       if (existing) id.disabled = true;
       var url = field(form, "Base URL", input("text", existing ? existing.baseUrl : "", "https://api.example.com/anthropic"),
         "The Anthropic-compatible endpoint; /v1/messages is appended.");
-      var key = field(form, "API key", input("password", "", existing && existing.keyOk ? "stored - type to replace" : "API key"),
+      var keyStored = !!(existing && existing.keyOk && existing.keySource !== "none");
+      var key = field(form, "API key", input("password", "", keyStored ? "stored - type to replace"
+          : existing && existing.noKey ? "none needed - type one only if the endpoint wants it" : "API key"),
         "Stored in a 0600 file in this profile, never shown again, sent only to that endpoint.");
+      var noKey = field(form, "This endpoint needs no API key", checkbox(!!(existing && existing.noKey)),
+        "On for a server that takes requests without a key (Ollama and other local servers): no key is sent and " +
+        "none is asked for. A key typed above is still stored and sent.");
+      var noKeyWarn = el("div", "cdbx-note cdbx-models-warn cdbx-models-nokey-remote", NO_KEY_REMOTE);
+      form.appendChild(noKeyWarn);
+      function syncNoKey() {
+        noKeyWarn.style.display = noKey.checked && url.value.trim() && !loopbackUrl(url.value.trim()) ? "" : "none";
+        if (!keyStored) key.placeholder = noKey.checked ? "none needed - type one only if the endpoint wants it" : (key.dataset.hint || "API key");
+      }
+      noKey.addEventListener("change", syncNoKey);
+      url.addEventListener("input", syncNoKey);
+      syncNoKey();
       var modelsUrl = field(form, "Models list URL", input("text", existing ? existing.modelsUrl || "" : "", "optional - found automatically"),
         "Where the provider lists its models (GET, OpenAI or Anthropic shape), on the base URL's host - the key " +
         "goes nowhere else. Left empty, fetch models tries the preset's address, then <base URL>/v1/models, " +
         "<origin>/v1/models and <origin>/models.");
       var userAgent = field(form, "User-Agent", input("text", existing ? existing.userAgent || "" : "", "optional - the runtime's own"),
         "Sent with every request to this endpoint: the sessions', and fetch models, test and detect here. Empty: " +
-        "Claude Code's runtime default (Bun/<version>), or on Anthropic's API the CLI's own. Printable ASCII, " +
+        "\"node\" (what the local forwarder and the app send by default), or on Anthropic's API the CLI's own. Printable ASCII, " +
         "300 characters at most.");
+      var sessionHeader = field(form, "Session header", input("text", existing ? existing.sessionHeader || "" : "", "optional, e.g. x-opencode-session"),
+        "Header carrying a stable per-conversation ID on every Messages request (and on test and detect here) for " +
+        "routing and prompt caching - OpenCode Go requires x-opencode-session. Empty: none sent.");
       // Anthropic's API uses the billing line: not offered there.
       var stripBilling = existing && existing.native ? null
         : field(form, "Drop the billing line", checkbox(existing ? existing.stripBillingHeader : false),
@@ -4856,7 +5418,7 @@
       detect.type = "button";
       detect.title = "Send one minimal request with each level to this provider's first model and tick the ones it accepts";
       detect.disabled = !(existing && existing.keyOk && existing.models.length);
-      if (detect.disabled) detect.title = existing ? "Needs the key and at least one model" : "Save the provider and add a model first";
+      if (detect.disabled) detect.title = existing ? (existing.keyOk ? "Needs at least one model" : "Needs the key and at least one model") : "Save the provider and add a model first";
       detect.addEventListener("click", function () {
         detect.disabled = true;
         detect.textContent = "detecting...";
@@ -4889,8 +5451,13 @@
           if (!pr) return;
           id.value = pr.id;
           url.value = pr.baseUrl;
-          key.placeholder = pr.keyHint || "API key";
+          key.dataset.hint = pr.keyHint || "API key";
+          noKey.checked = pr.noKey === true;
+          syncNoKey();
           modelsUrl.value = pr.modelsUrl || "";
+          userAgent.value = pr.userAgent || "";
+          sessionHeader.value = pr.sessionHeader || "";
+          if (stripBilling) stripBilling.checked = pr.stripBillingHeader === true;
           var lv = pr.effort || EFFORT_LEVELS;
           EFFORT_LEVELS.forEach(function (l) { levelBoxes[l].checked = lv.indexOf(l) !== -1; });
         });
@@ -4900,14 +5467,16 @@
       save.type = "button";
       save.addEventListener("click", function () {
         save.disabled = true;
-        var payload = { id: id.value, baseUrl: url.value, apiKey: key.value, preset: chosenPreset, modelsUrl: modelsUrl.value,
-          userAgent: userAgent.value, effort: EFFORT_LEVELS.filter(function (lv) { return levelBoxes[lv].checked; }) };
+        var payload = { id: id.value, baseUrl: url.value, apiKey: key.value, noKey: noKey.checked === true, preset: chosenPreset, modelsUrl: modelsUrl.value,
+          userAgent: userAgent.value, sessionHeader: sessionHeader.value,
+          effort: EFFORT_LEVELS.filter(function (lv) { return levelBoxes[lv].checked; }) };
         if (stripBilling) payload.stripBillingHeader = stripBilling.checked;
         api.customModelsProviderSet(payload).then(function (r) {
           if (failed(r)) { save.disabled = false; toast("Could not save: " + reason(r), true); return; }
           refresh(r);
+          if (r.noKeyCleared) toast("Provider " + (existing ? existing.id : payload.id.trim()) + ": its base URL moved to another host, so \"needs no API key\" was cleared", true);
           if (r.keyCleared || r.headersCleared) {
-            toast("Provider " + existing.id + " saved - its base URL moved to another host, so " +
+            toast("Provider " + (existing ? existing.id : payload.id.trim()) + " saved - its base URL moved to another host, so " +
               (r.keyCleared && r.headersCleared ? "the stored key and the custom headers were" : r.keyCleared ? "the stored key was" : "the custom headers were") +
               " cleared" + (r.keyCleared ? ": paste the key again" : " (add them again in the config file)"), true);
           }
@@ -4960,25 +5529,29 @@
         "/anthropic API does). Off: that tool is stripped from its requests and the model is not offered as the " +
         "web-search model above. The model can still search through Claude Code's own WebSearch tool - that " +
         "search then runs where the Web search setting says, Anthropic by default.");
-      // The CLI trusts only the id for a model's context window: 200k for
-      // anything it does not know, 1M when the id ends in [1m]. The window
-      // drives the context gauge and auto-compaction.
-      var inheritedContext = p.context === "200k" || p.context === "both" ? p.context : "1m";
+      // The window Claude Code works with (context gauge, auto-compaction):
+      // 1M through the [1m] id, else the size declared for the session.
+      var inheritedContext = CONTEXT_LABELS.some(function (c) { return c[0] === p.context; }) ? p.context : "1m";
       var context = el("select", "cdbx-select");
-      [["200k", "200k - listed as claude-<id>"],
-       ["1m", "1M - listed as claude-<id>[1m], under its plain name"],
-       ["both", "both - two entries, \"<name>\" and \"<name> 1M\", like Sonnet and Opus"]].forEach(function (c) {
+      CONTEXT_LABELS.forEach(function (c) {
         var o = el("option", "", c[1]);
         o.value = c[0];
         context.appendChild(o);
       });
       context.value = existing && existing.context ? existing.context : inheritedContext;
       field(form, "Context window", context,
-        "What Claude Code believes the model's window is - it reads only the id: 200k for a model it does not " +
-        "know, 1M when the id ends in [1m]. It sets the context gauge and when the session auto-compacts, so a " +
-        "natively-1M model left on 200k is compacted at 200k. \"both\" is for a provider that prices the two windows " +
-        "differently. The provider receives the bare id either way." +
+        "The window Claude Code works with for this model: it sets the context gauge and when the session " +
+        "auto-compacts. Pick the model's real window or less - past it the provider refuses the request instead " +
+        "of the session compacting. \"both\" is for a provider that prices the two windows differently. The " +
+        "provider receives the bare id either way." +
         (presetContext(p, lastState) ? " Preset default: " + inheritedContext + "." : " Default here: " + inheritedContext + "."));
+      // Shown when it applies: this model listed under its bare id.
+      var sharedNote = el("div", "cdbx-note cdbx-models-shared-context", SHARED_CONTEXT_NOTE +
+        (lastState && lastState.sharedContext ? " Now: " + Math.round(lastState.sharedContext / 1000) + "k." : ""));
+      form.appendChild(sharedNote);
+      function syncShared() { sharedNote.style.display = context.value === "1m" ? "none" : ""; }
+      context.addEventListener("change", syncShared);
+      syncShared();
       var badge = field(form, "Badge", input("text", existing ? existing.badge : "", "optional, e.g. beta"),
         "Optional neutral badge next to the name.");
       // The sub-agent type: handed to the CLI with every new session, so
@@ -5113,9 +5686,9 @@
       // Under the Options heading renderCu draws.
       sharedSection: true,
       title: "Show the glow while Claude uses the computer",
-      note: "An orange glow around the screen shows that Claude is using the computer; with Anthropic's drawn " +
-        "cursor it becomes a thin rim with Claude's own arrow. X11 with a compositing manager shows Anthropic's " +
-        "glow; sway, Hyprland, niri and KDE Plasma (Wayland) show it when the bundled bridge can draw it. A " +
+      note: "A thin orange rim at the screen edge shows that Claude is using the computer; with Anthropic's drawn " +
+        "cursor it also shows Claude's own arrow. X11 with a compositing manager shows Anthropic's glow; sway, " +
+        "Hyprland, niri, KDE Plasma and GNOME (Wayland) show it when the bundled bridge can draw it. A " +
         "KDE bridge without the glow overlay keeps drawing its own glow. Off: no glow, rim or drawn cursor; Computer Use itself " +
         "works the same. Applies from the next Computer Use task.",
       ariaLabel: "show the glow while Claude uses the computer",
@@ -5170,8 +5743,9 @@
     main.appendChild(title);
     main.appendChild(el("div", "cdbx-note",
       "Anthropic's GrowthBook flag " + id + ", not a switch of this package. While Claude uses the computer, the " +
-      "glow becomes a thin rim and an arrow glides to each click target before the real pointer follows - about " +
-      "half a second per click. It shows wherever the glow is shown: X11 with a compositing manager, and sway, " +
+      "glow also shows an arrow: the arrow glides to each click target before the real pointer follows - about " +
+      "half a second per click - or jumps there at once when nobody is at the computer (no input of yours for 5 " +
+      "minutes, or the screen locked). It shows wherever the glow is shown: X11 with a compositing manager, and sway, " +
       "Hyprland, niri, KDE Plasma and GNOME (Wayland) when the bundled bridge draws the glow. It has none on a " +
       "background display, on X11 without a compositing manager, or with the glow switched off."));
     main.appendChild(el("div", "cdbx-note",
@@ -5310,7 +5884,7 @@
   // most of them once at startup, so this panel carries the restart notice the
   // Community Features panel does not need.
 
-  function renderFlags(panel) {
+  function renderFlags(panel, target) {
     clear(panel);
     panel.appendChild(el("div", "cdbx-h1", "Anthropic Features"));
 
@@ -5507,7 +6081,12 @@
       }
 
       search.addEventListener("input", function () { draw(search.value); });
-      draw("");
+      var initFilter = (target && target.filter) ? String(target.filter) : "";
+      if (initFilter) search.value = initFilter;
+      draw(initFilter);
+      if (target && target.rowTitle) {
+        setTimeout(function () { flashRowByTitle(panel, target.rowTitle); }, 0);
+      }
     }, function (err) {
       status.className = "cdbx-error";
       status.textContent = "Flags are unavailable: " + (err && err.message ? err.message : String(err));
@@ -5556,7 +6135,7 @@
     return String(value);
   }
 
-  function renderDeploy(panel) {
+  function renderDeploy(panel, target) {
     clear(panel);
     panel.appendChild(el("div", "cdbx-h1", "Deployment"));
     panel.appendChild(el("div", "cdbx-sub",
@@ -5580,7 +6159,7 @@
         return;
       }
       status.remove();
-      drawDeploy(panel, state);
+      drawDeploy(panel, state, target);
     }, function (err) {
       status.className = "cdbx-error";
       status.textContent = "The deployment configuration is unavailable: " +
@@ -5588,7 +6167,7 @@
     });
   }
 
-  function drawDeploy(panel, state) {
+  function drawDeploy(panel, state, target) {
     var values = (state.local && state.local.values) || {};
     var expected = state.expected;
 
@@ -5808,8 +6387,8 @@
     head.appendChild(clearAll);
     panel.appendChild(head);
     panel.appendChild(el("div", "cdbx-sub",
-      "The keys of the managed-settings schema this build accepts (Claude Desktop " +
-      "v1.24012.9). A key you leave untouched is simply absent from the file, and Claude Desktop " +
+      "The keys of the managed-settings schema this build accepts. A key you leave untouched " +
+      "is simply absent from the file, and Claude Desktop " +
       "then uses its own default. Values are saved as you change them; the app reads them at startup."));
 
     var tools = el("div", "cdbx-tools");
@@ -5845,6 +6424,43 @@
       var bits = ["not set"];
       if (entry.dflt !== undefined) bits.push("Claude Desktop default: " + JSON.stringify(entry.dflt));
       return bits.join(" - ");
+    }
+
+    // The Ollama line under "Gateway base URL" (issue #377): asked of the main
+    // side when the panel opens, when that key or the provider is saved, and
+    // on "check again". Main reads the address itself and asks only a gateway
+    // on this machine; the answer is kept here, so redrawing the rows (the
+    // filter box) does not ask again.
+    var ollamaRes = null, ollamaSeq = 0, ollamaMain = null;
+    function ollamaApplies() {
+      return currentProvider() === "gateway" && typeof api.deployOllama === "function";
+    }
+    function paintOllama() {
+      if (!ollamaMain) return;
+      var old = ollamaMain.querySelector(".cdbx-deploy-ollama");
+      if (old) old.remove();
+      var t = deployOllamaText(ollamaRes);
+      if (!t) return;
+      var line = el("div", "cdbx-note cdbx-deploy-ollama" + (t.bad ? " cdbx-warn" : ""), t.text);
+      var again = el("button", "cdbx-clear", "check again");
+      again.type = "button";
+      again.title = "Ask the Ollama server at this address again";
+      again.addEventListener("click", function () { again.disabled = true; probeOllama(); });
+      line.appendChild(again);
+      ollamaMain.appendChild(line);
+    }
+    function probeOllama() {
+      var seq = ++ollamaSeq;
+      if (!ollamaApplies()) { ollamaRes = null; paintOllama(); return; }
+      api.deployOllama().then(function (r) {
+        if (seq !== ollamaSeq) return;
+        ollamaRes = !failed(r) && r && r.ollama ? r.ollama : null;
+        paintOllama();
+      }, function () {
+        if (seq !== ollamaSeq) return;
+        ollamaRes = null;
+        paintOllama();
+      });
     }
 
     // One row per key. Every control commits through the same save(), so the
@@ -5911,6 +6527,13 @@
           // Only the provider changes which rows belong on screen; redrawing on
           // every other save would tear down the row being edited.
           if (entry.key === "inferenceProvider") draw(search.value);
+          // A new address or provider: the old answer is not shown under it
+          // while the new one is asked.
+          if (entry.key === "inferenceProvider" || entry.key === "inferenceGatewayBaseUrl") {
+            ollamaRes = null;
+            paintOllama();
+            probeOllama();
+          }
           toast(entry.key + (isSet(values[entry.key]) ? " saved" : " removed") + " - restart to apply");
         }, function (err) {
           toast("Could not save " + entry.key + ": " +
@@ -5954,6 +6577,13 @@
           opt.value = o;
           control.appendChild(opt);
         });
+        if (isSet(value) && entry.options.indexOf(String(value)) < 0) {
+          // A stored value the catalog does not list (an old list, or a value written by hand):
+          // show it instead of a blank select, so the user sees what is stored and can replace it.
+          var stale = el("option", "", String(value) + " (not accepted by this build)");
+          stale.value = String(value);
+          control.appendChild(stale);
+        }
         control.value = isSet(value) ? String(value) : "";
         control.disabled = readOnly || !!entry.lock;
         control.addEventListener("change", function () { save(control.value || null); });
@@ -6013,6 +6643,7 @@
       }
 
       syncClear();
+      if (entry.key === "inferenceGatewayBaseUrl") { ollamaMain = main; paintOllama(); }
       return node;
     }
 
@@ -6053,8 +6684,14 @@
 
     search.addEventListener("input", function () { draw(search.value); });
     allInput.addEventListener("change", function () { draw(search.value); });
-    draw("");
+    var initFilter = (target && target.filter) ? String(target.filter) : "";
+    if (initFilter) {
+      search.value = initFilter;
+      allInput.checked = true;
+    }
+    draw(initFilter);
     syncSetCount();
+    probeOllama();
 
     // --- raw file + paths --------------------------------------------------
     var rawHead = el("div", "cdbx-sec-h");
@@ -6129,11 +6766,522 @@
     }
   }
 
+  // --- Custom Shortcuts page -------------------------------------------------
+  var SC_NUMPAD_CODE_MAP = {
+    NumpadDecimal: "numdec",
+    NumpadAdd: "numadd",
+    NumpadSubtract: "numsub",
+    NumpadMultiply: "nummult",
+    NumpadDivide: "numdiv",
+    NumpadEnter: "Return"
+  };
+  var SC_PUNCT_CODE_MAP = {
+    Minus: "-",
+    Equal: "=",
+    Comma: ",",
+    Period: ".",
+    Slash: "/",
+    Backslash: "\\",
+    Semicolon: ";",
+    Quote: "'",
+    Backquote: "`",
+    BracketLeft: "[",
+    BracketRight: "]"
+  };
+  var SC_NAMED_KEY_MAP = {
+    Tab: "Tab",
+    Backspace: "Backspace",
+    Delete: "Delete",
+    Insert: "Insert",
+    Enter: "Return",
+    ArrowUp: "Up",
+    ArrowDown: "Down",
+    ArrowLeft: "Left",
+    ArrowRight: "Right",
+    Home: "Home",
+    End: "End",
+    PageUp: "PageUp",
+    PageDown: "PageDown",
+    Escape: "Escape"
+  };
+
+  function shortcutModsFromEvent(ev) {
+    var mods = [];
+    if (ev.ctrlKey) mods.push("Ctrl");
+    if (ev.altKey) mods.push("Alt");
+    if (ev.shiftKey) mods.push("Shift");
+    if (ev.metaKey) mods.push("Super");
+    return mods;
+  }
+
+  function shortcutKeyTokenFromEvent(ev) {
+    var key = typeof ev.key === "string" ? ev.key : "";
+    var code = typeof ev.code === "string" ? ev.code : "";
+    if (/^[a-zA-Z]$/.test(key)) return key.toUpperCase();
+    if (/^Key([A-Z])$/.test(code)) return code.slice(3);
+    if (/^Digit([0-9])$/.test(code)) return code.slice(5);
+    if (/^[0-9]$/.test(key)) return key;
+    if (/^F([1-9]|1[0-9]|2[0-4])$/i.test(key)) return "F" + key.slice(1);
+    if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code;
+    if (/^Numpad([0-9])$/.test(code)) return "num" + code.slice(6);
+    if (Object.prototype.hasOwnProperty.call(SC_NUMPAD_CODE_MAP, code)) return SC_NUMPAD_CODE_MAP[code];
+    if (key === " " || code === "Space") return "Space";
+    if (Object.prototype.hasOwnProperty.call(SC_NAMED_KEY_MAP, key)) return SC_NAMED_KEY_MAP[key];
+    if (key === "+") return "Plus";
+    if (/^[-=,./\\;'`[\]]$/.test(key)) return key;
+    if (Object.prototype.hasOwnProperty.call(SC_PUNCT_CODE_MAP, code)) return SC_PUNCT_CODE_MAP[code];
+    return key;
+  }
+
+  function shortcutFromKeyEvent(ev) {
+    var key = typeof ev.key === "string" ? ev.key : "";
+    var code = typeof ev.code === "string" ? ev.code : "";
+    var mods = shortcutModsFromEvent(ev);
+    var hasAnyMod = mods.length > 0;
+    if (key === "AltGraph" || (typeof ev.getModifierState === "function" && ev.getModifierState("AltGraph"))) {
+      return { altGr: true };
+    }
+    if (key === "Control" || key === "Shift" || key === "Alt" || key === "Meta" || key === "OS" || key === "Super") {
+      return { modifierOnly: true, preview: mods.length ? mods.join("+") + "+" : "Press shortcut…" };
+    }
+    if (!hasAnyMod && (key === "Escape" || code === "Escape")) return { cancel: true };
+    if (!hasAnyMod && (key === "Backspace" || key === "Delete" || code === "Backspace" || code === "Delete")) {
+      return { clear: true };
+    }
+    var tok = shortcutKeyTokenFromEvent(ev);
+    return { accelerator: mods.concat([tok]).join("+") };
+  }
+
+  function describeGlobalStatus(act) {
+    if (!act || act.scope !== "global" || !act.accelerator) return "";
+    var gs = act.globalStatus;
+    if (!gs) return "";
+    if (gs.registered === true) return "Global hotkey registered with the desktop session.";
+    if (gs.reason === "no-portal") {
+      return "Global registration unavailable in this Wayland compositor; works in-app or via the compositor command below.";
+    }
+    if (gs.reason === "in-use" || gs.reason === "registration-failed") {
+      return "Global registration was refused (shortcut may already be held by another app); in-app trigger still works.";
+    }
+    return "Global registration inactive (" + String(gs.reason || "unavailable") + "); in-app trigger still works.";
+  }
+
+  function renderShortcuts(panel, target) {
+    clear(panel);
+    panel.appendChild(el("div", "cdbx-h1", "Custom Shortcuts"));
+    panel.appendChild(el("div", "cdbx-sub",
+      "Assign custom keyboard shortcuts for Voice mode, Read Aloud, and Send now on queued messages. Separate from Claude Desktop's " +
+      "built-in Desktop app shortcuts so upstream defaults and custom Linux extras stay independent."));
+
+    if (!api || typeof api.customShortcutsRead !== "function") {
+      panel.appendChild(el("div", "cdbx-error",
+        "This build's preload does not expose the custom shortcuts bridge - reinstall to pick it up."));
+      return;
+    }
+
+    var status = el("div", "cdbx-empty", "Loading custom shortcuts...");
+    panel.appendChild(status);
+    var host = el("div", "cdbx-shortcuts-host");
+    panel.appendChild(host);
+
+    function notifyRecording(active) {
+      if (typeof api.customShortcutsRecording === "function") {
+        api.customShortcutsRecording(active === true).catch(function () {});
+      }
+    }
+
+    function draw(state) {
+      clear(host);
+      var actions = Array.isArray(state.actions) ? state.actions : [];
+      var sess = state.session || {};
+      var cliFlag = state.cliFlag || "--trigger-shortcut";
+
+      // 1. Master switch card
+      var stHead = el("div", "cdbx-sec-h");
+      stHead.appendChild(el("span", "cdbx-sec-t", "Status"));
+      host.appendChild(stHead);
+
+      var stList = el("div", "cdbx-list");
+      var stRow = el("div", "cdbx-row cdbx-sc-status");
+      var stMain = el("div", "cdbx-row-main");
+      stMain.appendChild(el("div", "cdbx-id", "Enable custom shortcuts"));
+      var stLine = el("div", "cdbx-state");
+      var bound = typeof state.boundCount === "number" ? state.boundCount : 0;
+      if (state.enabled) {
+        stLine.textContent = bound
+          ? "On - " + bound + " shortcut" + (bound === 1 ? "" : "s") + " active"
+          : "On - click a shortcut pill below and press a key combination";
+      } else {
+        stLine.textContent = bound
+          ? "Off - " + bound + " shortcut" + (bound === 1 ? "" : "s") + " saved (toggle on or assign a key to activate)"
+          : "Off - unbound by default; upstream shortcuts stay untouched";
+      }
+      if (state.enabledLocked) stLine.textContent += " (set in claude-desktop-extra.jsonc)";
+      stMain.appendChild(stLine);
+      stRow.appendChild(stMain);
+
+      var stAside = el("div", "cdbx-row-aside");
+      var flip = el("button", "cdbx-switch cdbx-sc-switch");
+      flip.type = "button";
+      flip.setAttribute("role", "switch");
+      flip.setAttribute("aria-checked", state.enabled ? "true" : "false");
+      flip.setAttribute("aria-label", "enable custom keyboard shortcuts");
+      flip.disabled = !!state.enabledLocked;
+      if (state.enabledLocked) flip.title = "Edit claude-desktop-extra.jsonc to change this";
+      flip.addEventListener("click", function () {
+        if (flip.disabled || typeof api.customShortcutsSet !== "function") return;
+        flip.disabled = true;
+        api.customShortcutsSet(!state.enabled).then(function (res) {
+          if (failed(res)) {
+            flip.disabled = false;
+            toast("Could not change custom shortcuts: " + reason(res), true);
+            return;
+          }
+          toast(res.enabled ? "Custom shortcuts on" : "Custom shortcuts off");
+          draw(res);
+        }, function (err) {
+          flip.disabled = false;
+          toast("Could not change custom shortcuts: " + (err && err.message ? err.message : String(err)), true);
+        });
+      });
+      stAside.appendChild(flip);
+      stRow.appendChild(stAside);
+      stList.appendChild(stRow);
+      host.appendChild(stList);
+
+      // 2. Shortcut actions
+      var actHead = el("div", "cdbx-sec-h");
+      actHead.appendChild(el("span", "cdbx-sec-t", "Actions"));
+      actHead.appendChild(el("span", "cdbx-sec-n", actions.length + " action" + (actions.length === 1 ? "" : "s")));
+      host.appendChild(actHead);
+
+      var actList = el("div", "cdbx-list");
+      actions.forEach(function (act) {
+        var row = el("div", "cdbx-row cdbx-sc-row");
+        row.setAttribute("data-sc-action", act.id);
+        var main = el("div", "cdbx-row-main");
+        var titleText = act.title + (act.locked ? " (locked in .jsonc)" : "");
+        main.appendChild(el("div", "cdbx-id", titleText));
+        if (act.description) main.appendChild(el("div", "cdbx-note", act.description));
+
+        var gMsg = state.enabled ? describeGlobalStatus(act) : "";
+        if (gMsg) main.appendChild(el("div", "cdbx-state", gMsg));
+
+        var feedback = el("div", "cdbx-sc-err");
+        feedback.style.display = "none";
+        main.appendChild(feedback);
+        row.appendChild(main);
+
+        var aside = el("div", "cdbx-row-aside cdbx-sc-controls");
+
+        var scopeSel = el("select", "cdbx-select cdbx-sc-scope");
+        scopeSel.setAttribute("aria-label", "Scope for " + act.title);
+        var optApp = el("option", null, "In-app");
+        optApp.value = "app";
+        var optGlobal = el("option", null, "Global");
+        optGlobal.value = "global";
+        scopeSel.appendChild(optApp);
+        scopeSel.appendChild(optGlobal);
+        scopeSel.value = act.scope === "global" ? "global" : "app";
+        scopeSel.disabled = !!act.locked;
+        if (act.locked) scopeSel.title = "Edit claude-desktop-extra.jsonc to change this";
+        scopeSel.addEventListener("change", function () {
+          if (act.locked || typeof api.customShortcutsScope !== "function") return;
+          var nextScope = scopeSel.value === "global" ? "global" : "app";
+          scopeSel.disabled = true;
+          api.customShortcutsScope(act.id, nextScope).then(function (res) {
+            if (failed(res)) {
+              scopeSel.disabled = false;
+              scopeSel.value = act.scope === "global" ? "global" : "app";
+              feedback.className = "cdbx-sc-err";
+              feedback.textContent = reason(res);
+              feedback.style.display = "";
+              return;
+            }
+            draw(res);
+          }, function (err) {
+            scopeSel.disabled = false;
+            scopeSel.value = act.scope === "global" ? "global" : "app";
+            feedback.className = "cdbx-sc-err";
+            feedback.textContent = (err && err.message) ? err.message : String(err);
+            feedback.style.display = "";
+          });
+        });
+        aside.appendChild(scopeSel);
+
+        var pill = el("div", "cdbx-sc-pill" + (act.accelerator ? "" : " cdbx-sc-unset") + (act.locked ? " cdbx-sc-locked" : ""));
+        pill.setAttribute("role", "button");
+        pill.setAttribute("tabindex", act.locked ? "-1" : "0");
+        pill.setAttribute("data-keyboard-shortcut-input", "");
+        pill.setAttribute("data-action-id", act.id);
+        pill.setAttribute("aria-label", "Shortcut for " + act.title + ": " + (act.accelerator || "not set"));
+        if (act.locked) {
+          pill.setAttribute("aria-disabled", "true");
+          pill.title = "Edit claude-desktop-extra.jsonc to change this";
+        } else {
+          pill.title = "Click and press your shortcut (Escape to cancel, Backspace to clear)";
+        }
+
+        var pillText = el("span", "cdbx-sc-pill-text", act.accelerator || "Click to record");
+        pill.appendChild(pillText);
+
+        var recording = false;
+        var busy = false;
+        var captureAttached = false;
+
+        function setPillError(msg, warnOnly) {
+          pill.classList.toggle("cdbx-sc-bad", !warnOnly);
+          feedback.className = warnOnly ? "cdbx-sc-warn" : "cdbx-sc-err";
+          feedback.textContent = msg;
+          feedback.style.display = msg ? "" : "none";
+        }
+
+        function handleCaptureKey(ev) {
+          if (!recording || !pill.isConnected) {
+            detachCapture();
+            recording = false;
+            return;
+          }
+          if (act.locked) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+          if (ev.repeat) return;
+          var parsed = shortcutFromKeyEvent(ev);
+          if (parsed.altGr) {
+            setPillError("AltGr cannot be used in a custom shortcut", false);
+            return;
+          }
+          if (parsed.cancel) {
+            pill.classList.remove("cdbx-sc-bad");
+            feedback.style.display = "none";
+            stopRecording();
+            try { pill.blur(); } catch (e) {}
+            return;
+          }
+          if (parsed.clear) {
+            submitBind("");
+            return;
+          }
+          if (parsed.modifierOnly) {
+            pillText.textContent = parsed.preview;
+            return;
+          }
+          submitBind(parsed.accelerator);
+        }
+
+        function attachCapture() {
+          if (captureAttached) return;
+          captureAttached = true;
+          document.addEventListener("keydown", handleCaptureKey, true);
+        }
+
+        function detachCapture() {
+          if (!captureAttached) return;
+          captureAttached = false;
+          document.removeEventListener("keydown", handleCaptureKey, true);
+        }
+
+        function stopRecording() {
+          detachCapture();
+          if (!recording) return;
+          recording = false;
+          pill.classList.remove("cdbx-sc-recording");
+          pillText.textContent = act.accelerator || "Click to record";
+          notifyRecording(false);
+        }
+
+        function startRecording() {
+          if (act.locked || busy) return;
+          recording = true;
+          attachCapture();
+          pill.classList.add("cdbx-sc-recording");
+          pill.classList.remove("cdbx-sc-bad");
+          feedback.style.display = "none";
+          pillText.textContent = "Press shortcut…";
+          notifyRecording(true);
+          try { pill.focus({ preventScroll: true }); } catch (e) { try { pill.focus(); } catch (e2) {} }
+        }
+
+        function submitBind(accel) {
+          if (busy || typeof api.customShortcutsBind !== "function") return;
+          busy = true;
+          api.customShortcutsBind(act.id, accel).then(function (res) {
+            busy = false;
+            if (failed(res)) {
+              setPillError(reason(res), false);
+              if (recording) pillText.textContent = "Press shortcut…";
+              return;
+            }
+            recording = false;
+            detachCapture();
+            notifyRecording(false);
+            var warn = res.warning || "";
+            draw(res);
+            if (warn) {
+              var newRow = host.querySelector('[data-sc-action="' + act.id + '"] .cdbx-sc-err, [data-sc-action="' + act.id + '"] .cdbx-sc-warn');
+              if (newRow) {
+                newRow.className = "cdbx-sc-warn";
+                newRow.textContent = warn;
+                newRow.style.display = "";
+              }
+            }
+          }, function (err) {
+            busy = false;
+            setPillError((err && err.message) ? err.message : String(err), false);
+            if (recording) pillText.textContent = "Press shortcut…";
+          });
+        }
+
+        pill.addEventListener("click", function () {
+          if (act.locked || busy) return;
+          if (!recording) startRecording();
+        });
+        pill.addEventListener("blur", function () {
+          stopRecording();
+          if (!busy) {
+            pill.classList.remove("cdbx-sc-bad");
+            feedback.style.display = "none";
+          }
+        });
+        pill.addEventListener("keydown", function (ev) {
+          if (act.locked || recording) return;
+          if ((ev.key === "Enter" || ev.key === " ") && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            startRecording();
+          }
+        });
+
+        if (act.accelerator && !act.locked) {
+          var clr = el("button", "cdbx-sc-clear", "×");
+          clr.type = "button";
+          clr.setAttribute("aria-label", "Clear shortcut for " + act.title);
+          clr.title = "Clear shortcut";
+          clr.addEventListener("mousedown", function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+          });
+          clr.addEventListener("click", function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (busy) return;
+            recording = false;
+            detachCapture();
+            notifyRecording(false);
+            submitBind("");
+          });
+          pill.appendChild(clr);
+        }
+
+        aside.appendChild(pill);
+        row.appendChild(aside);
+        actList.appendChild(row);
+      });
+      host.appendChild(actList);
+
+      // 3. Linux session & compositor hotkeys
+      var sessHead = el("div", "cdbx-sec-h");
+      sessHead.appendChild(el("span", "cdbx-sec-t", "Linux session & compositor hotkeys"));
+      host.appendChild(sessHead);
+
+      var sessBox = el("div", "cdbx-sc-sess");
+      sessBox.appendChild(el("div", null,
+        sess.note || "In-app shortcuts work inside focused Claude windows on X11, XWayland, and Wayland."));
+      var cliWrap = el("div", "cdbx-sc-cli");
+      actions.forEach(function (act) {
+        var cmd = "claude-desktop " + cliFlag + " " + act.slug;
+        var cliRow = el("div", "cdbx-sc-cli-row");
+        var codeEl = el("code", null, cmd);
+        var copyBtn = el("button", "cdbx-btn", "Copy");
+        copyBtn.type = "button";
+        copyBtn.setAttribute("aria-label", "Copy CLI command for " + act.title);
+        copyBtn.addEventListener("click", function () {
+          copyTextWithFallback(cmd, codeEl);
+        });
+        cliRow.appendChild(codeEl);
+        cliRow.appendChild(copyBtn);
+        cliWrap.appendChild(cliRow);
+      });
+      sessBox.appendChild(cliWrap);
+      host.appendChild(sessBox);
+
+      // Footer: two-click Reset all + jsoncFootnote
+      var hasEditableBinding = actions.some(function (a) {
+        return !a.locked && (!!a.accelerator || a.scope === "global");
+      });
+      var foot = el("div", "cdbx-sc-foot");
+      var resetBtn = el("button", "cdbx-btn cdbx-sc-reset", "Reset all shortcuts");
+      resetBtn.type = "button";
+      resetBtn.disabled = !hasEditableBinding || typeof api.customShortcutsReset !== "function";
+      var resetArmed = null;
+      function disarmReset() {
+        if (resetArmed) { clearTimeout(resetArmed); resetArmed = null; }
+        resetBtn.textContent = "Reset all shortcuts";
+        resetBtn.classList.remove("cdbx-armed");
+      }
+      resetBtn.addEventListener("click", function () {
+        if (resetBtn.disabled) return;
+        if (!resetArmed) {
+          resetBtn.textContent = "Click again to reset all shortcuts";
+          resetBtn.classList.add("cdbx-armed");
+          resetArmed = setTimeout(disarmReset, 5000);
+          return;
+        }
+        disarmReset();
+        resetBtn.disabled = true;
+        api.customShortcutsReset().then(function (res) {
+          if (failed(res)) {
+            resetBtn.disabled = false;
+            toast("Could not reset shortcuts: " + reason(res), true);
+            return;
+          }
+          toast("Cleared editable custom shortcuts");
+          draw(res);
+        }, function (err) {
+          resetBtn.disabled = false;
+          toast("Could not reset shortcuts: " + (err && err.message ? err.message : String(err)), true);
+        });
+      });
+      foot.appendChild(resetBtn);
+      host.appendChild(foot);
+      jsoncFootnote(host);
+    }
+
+    api.customShortcutsRead().then(function (res) {
+      if (failed(res)) {
+        status.className = "cdbx-error";
+        status.textContent = "Custom shortcuts unavailable: " + reason(res);
+        return;
+      }
+      status.remove();
+      draw(res);
+      if (target) {
+        var hitRow = target.actionId
+          ? host.querySelector('[data-sc-action="' + target.actionId + '"]')
+          : null;
+        if (hitRow) {
+          try { hitRow.scrollIntoView({ block: "center" }); } catch (e) {}
+          hitRow.classList.remove("cdbx-flash");
+          void hitRow.offsetWidth;
+          hitRow.classList.add("cdbx-flash");
+          setTimeout(function () { hitRow.classList.remove("cdbx-flash"); }, 1400);
+        } else if (target.rowTitle) {
+          flashRowByTitle(panel, target.rowTitle);
+        }
+      }
+    }, function (err) {
+      status.className = "cdbx-error";
+      status.textContent = "Custom shortcuts unavailable: " + (err && err.message ? err.message : String(err));
+    });
+  }
+
   var PANELS = {
     themes: renderThemes,
     features: renderFeatures,
     cu: renderCu,
     models: renderModels,
+    shortcuts: renderShortcuts,
     flags: renderFlags,
     deploy: renderDeploy
   };
@@ -6218,7 +7366,7 @@
     releaseSelection();
   }
 
-  function show(kind, item) {
+  function show(kind, item, target) {
     if (!mounted) return;
     var pane = mounted.panel
       ? mounted.pane
@@ -6252,8 +7400,891 @@
     }
     selectOurs(item.control);
     var render = PANELS[kind] || renderThemes;
-    render(mounted.panel);
-    mounted.panel.scrollTop = 0;
+    render(mounted.panel, target);
+    if (!target) mounted.panel.scrollTop = 0;
+  }
+
+  // --- upstream Settings modal search integration --------------------------
+  // Upstream's Settings modal renders a search input (`input[data-settings-search]`)
+  // backed by a Base UI Popover (`SettingsNavSearch`) in document.body. Its
+  // results box is `<div id="<A>" tabindex="-1">` immediately after `<p role="status">`,
+  // and `input[aria-controls]` points to `<A>` whenever upstream has >= 1 match.
+  //
+  // We hook that input via event delegation on the dialog (survives React
+  // swapping the placeholder input for the lazy-loaded combobox), append our
+  // matching Extra sections/settings/themes/shortcuts/models/deployment keys/
+  // feature flags inside the same scrolling listbox, and hide (never remove)
+  // upstream's "No matching settings" empty state when Extra has matches.
+
+  function flashRowByTitle(panel, title) {
+    if (!panel || !title) return false;
+    var want = String(title).trim().toLowerCase();
+    var ids = panel.querySelectorAll(".cdbx-id");
+    for (var i = 0; i < ids.length; i++) {
+      var txt = (ids[i].textContent || "").trim().toLowerCase();
+      if (txt === want || txt.indexOf(want) === 0) {
+        var row = (ids[i].closest && ids[i].closest(".cdbx-row")) || ids[i];
+        try { row.scrollIntoView({ block: "center" }); } catch (e) {}
+        row.classList.remove("cdbx-flash");
+        void row.offsetWidth;
+        row.classList.add("cdbx-flash");
+        setTimeout(function () { row.classList.remove("cdbx-flash"); }, 1400);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  var EXTRA_SEARCH_SECTIONS = {
+    themes: {
+      title: "Themes",
+      keywords: "theme themes color scheme palette dark light backdrop wallpaper overlay appearance spinner"
+    },
+    features: {
+      title: "Community Features",
+      keywords: "community extra optional switches tweaks customization features"
+    },
+    cu: {
+      title: "Cowork (Linux)",
+      keywords: "cowork computer use linux vm kvm tpm dispatch cloud local qemu ovmf virtiofsd vsock"
+    },
+    models: {
+      title: "Custom models",
+      keywords: "models custom provider endpoint deepseek openrouter gateway api key web search subagent"
+    },
+    shortcuts: {
+      title: "Custom Shortcuts",
+      keywords: "keyboard shortcuts hotkey keybind voice mode read aloud speech tts global compositor"
+    },
+    flags: {
+      title: "Anthropic Features",
+      keywords: "anthropic feature flags growthbook rollout overrides experiments"
+    },
+    deploy: {
+      title: "Deployment",
+      keywords: "deployment 1p 3p personal enterprise third-party managed settings bedrock vertex foundry inference gateway proxy"
+    }
+  };
+
+  var EXTRA_SEARCH_STATIC = [
+    // Community Features - Code
+    { kind: "features", title: "Sessions in the sidebar", rowTitle: "Sessions in the sidebar",
+      keywords: "sessions archived archive list view all history sidebar nav chat recents" },
+    { kind: "features", title: "Panel tabs", rowTitle: "Panel tabs",
+      keywords: "layout split divider resize background live preview side by side code tab" },
+    { kind: "features", title: "Files quick open", rowTitle: "Files quick open",
+      keywords: "ctrl+p vs code quick-open arrow keys enter file tab spaces split query files panel filter composer @ file picker index" },
+    { kind: "features", title: "Diff view modes", rowTitle: "Diff view modes",
+      keywords: "expand collapse all button branched from committed work latest turn scope source control git" },
+    { kind: "features", title: "Load large sessions in full", rowTitle: "Load large sessions in full",
+      keywords: "transcript limits too large 50 mib 32 mib 256 mib 192 mib subagents browser screenshots memory" },
+    { kind: "features", title: "Code session instructions", rowTitle: "Code session instructions",
+      keywords: "system prompt append custom instructions claude code session persona rules" },
+    { kind: "features", title: "Native dialog with 'Allow always' for starting other sessions",
+      rowTitle: "Native dialog with 'Allow always' for starting other sessions",
+      keywords: "session start native dialog asking project displayed local destination permission mode preset cloud" },
+    { kind: "features", title: "Jira issue tracker", rowTitle: "Jira issue tracker",
+      keywords: "jira atlassian ticket issue jql transition status board agent api token keyring sidebar ctrl+shift+j" },
+    { kind: "features", title: "Trusted Auto-fix PR authors", rowTitle: "Trusted Auto-fix PR authors",
+      keywords: "pull request github pr auto-fix author binding discovery branch authentication" },
+    { kind: "features", title: "Auto-fix notices: ready to merge, comments after merge",
+      rowTitle: "Auto-fix notices: ready to merge, comments after merge",
+      keywords: "pull request github pr checks green reviews done conflicts auto-merge notifications" },
+    { kind: "features", title: "Auto-archive delay after a PR merges or closes",
+      rowTitle: "Auto-archive delay after a PR merges or closes",
+      keywords: "pull request github pr grace period sweep archive inactivity" },
+    // Community Features - App and window
+    { kind: "features", title: "Hide window controls", rowTitle: "Hide window controls",
+      keywords: "frameless 4px border xfwm4 xfce i3 awesome overlay shadow alt+f4 integrated titlebar window" },
+    { kind: "features", title: "Native titlebar", rowTitle: "Native titlebar",
+      keywords: "integrated titlebar xfwm4 xfce i3 awesome 4px border frameless window manager right-click menu" },
+    { kind: "features", title: "Transparent window", rowTitle: "Transparent window",
+      keywords: "hyprland kwin blur compositor x11 opacity transparency backdrop glass" },
+    { kind: "features", title: "Always use the white tray icon", rowTitle: "Always use the white tray icon",
+      keywords: "tray glyph dark light panel color scheme black icon gnome system tray" },
+    { kind: "features", title: "Theme picker", rowTitle: "Theme picker",
+      keywords: "ctrl+shift+t shortcut hotkey gallery card palette quick switcher" },
+    { kind: "features", title: "Custom shortcuts", rowTitle: "Custom shortcuts",
+      keywords: "hotkey keybind voice mode speech tts read aloud dictate shortcut" },
+    { kind: "features", title: "Frosted message input", rowTitle: "Frosted message input",
+      keywords: "composer chat bar blur glass translucent footer strip" },
+    { kind: "features", title: "Frost only the input field", rowTitle: "Frost only the input field",
+      keywords: "composer chat bar blur glass translucent footer strip reply" },
+    { kind: "features", title: "GitHub alert callouts", rowTitle: "GitHub alert callouts",
+      keywords: "markdown alert note tip warning caution callout blockquote github admonition" },
+    { kind: "features", title: "Alert icons", rowTitle: "Alert icons",
+      keywords: "markdown alert callout icon glyph label" },
+    { kind: "features", title: "Developer tools", rowTitle: "Developer tools",
+      keywords: "chromium devtools ctrl+alt+i toggle dev tools developer_settings.json inspect" },
+    // Community Features - Models and 3P
+    { kind: "features", title: "Custom models", rowTitle: "Custom models",
+      keywords: "endpoint subscription routing deepseek openrouter gateway model picker" },
+    { kind: "features", title: "Allow non-Anthropic models", rowTitle: "Allow non-Anthropic models",
+      keywords: "gpt-oss model ids filter gateway claude-3p default model fallback" },
+    // Community Features - Computer Use
+    { kind: "features", title: "Escape stops Computer Use", rowTitle: "Escape stops Computer Use",
+      keywords: "escape esc abort stop cancel computer use hotkey" },
+    // Cowork (Linux)
+    { kind: "cu", title: "Cloud Cowork", section: "cloud",
+      keywords: "device key tpm dispatch cloud cowork" },
+    { kind: "cu", title: "Local Cowork VM", section: "local",
+      keywords: "kvm /dev/kvm vsock /dev/vhost-vsock qemu ovmf virtiofsd local vm" },
+    { kind: "cu", title: "Computer Use", section: "cu",
+      keywords: "desktop screen sharing screenshots portal kwin wlroots x11 wayland" },
+    { kind: "cu", title: "Ask before Computer Use controls an app", rowTitle: "Ask before Computer Use controls an app",
+      keywords: "permission prompt approve app computer use" },
+    { kind: "cu", title: "Computer Use on a background display", rowTitle: "Computer Use on a background display",
+      keywords: "xvfb xephyr headless sway second display background experimental" },
+    { kind: "cu", title: "Computer Use: read app controls (accessibility)", rowTitle: "Computer Use: read app controls (accessibility)",
+      keywords: "at-spi a11y accessibility tree screen reader controls" },
+    { kind: "cu", title: "Show the glow while Claude uses the computer", rowTitle: "Show the glow while Claude uses the computer",
+      keywords: "orange glow rim border overlay computer use" },
+    { kind: "cu", title: "Drawn cursor in the glow", rowTitle: "Drawn cursor in the glow",
+      keywords: "arrow cursor animation glide growthbook flag computer use" },
+    // Themes
+    { kind: "themes", title: "Overlay", rowTitle: "Overlay",
+      keywords: "matugen pywal wallust wallpaper generated theme merge overlay" },
+    { kind: "themes", title: "Backdrop", rowTitle: "Backdrop",
+      keywords: "animated svg backdrop scene frosted glass wallpaper" },
+    // Deployment
+    { kind: "deploy", title: "Deployment mode (1P / 3P)",
+      keywords: "personal claude.ai third-party inference bedrock vertex foundry gateway switch" }
+  ];
+
+  var searchState = null;
+
+  function activeNavKinds() {
+    var map = {};
+    for (var i = 0; i < NAV_ITEMS.length; i++) map[NAV_ITEMS[i].kind] = NAV_ITEMS[i];
+    return map;
+  }
+
+  function isSettingsSearchInput(node) {
+    if (!node || node.nodeType !== 1 || node.tagName !== "INPUT") return false;
+    if (node.closest && node.closest(".cdbx-panel")) return false;
+    if (node.hasAttribute("data-settings-search")) return true;
+    var nav = node.closest ? node.closest("nav") : null;
+    if (!nav) return false;
+    if (node.getAttribute("role") === "combobox") return true;
+    var t = (node.type || "").toLowerCase();
+    return t === "search" || t === "text";
+  }
+
+  function loadDynamicSearchItems(st, onUpdate) {
+    if (st.dynamicStarted) return;
+    st.dynamicStarted = true;
+    var kinds = activeNavKinds();
+
+    function pushBatch(items) {
+      if (!items || !items.length || searchState !== st) return;
+      for (var i = 0; i < items.length; i++) st.dynamicItems.push(items[i]);
+      onUpdate();
+    }
+
+    if (kinds.themes && typeof api.themesList === "function") {
+      api.themesList().then(function (res) {
+        if (failed(res) || !Array.isArray(res.entries)) return;
+        pushBatch(res.entries.map(function (e) {
+          var title = e.displayName || e.name || "";
+          return {
+            kind: "themes",
+            title: title,
+            keywords: [e.name, e.category, e.backdrop, e.blurb, e.category === "linux" ? "linux distro" : ""].filter(Boolean).join(" "),
+            tier: 6,
+            target: { filter: title }
+          };
+        }));
+      }, function () {});
+    }
+
+    if (kinds.shortcuts && typeof api.customShortcutsRead === "function") {
+      api.customShortcutsRead().then(function (res) {
+        if (failed(res) || !Array.isArray(res.actions)) return;
+        pushBatch(res.actions.map(function (a) {
+          return {
+            kind: "shortcuts",
+            title: a.title || a.id,
+            keywords: [a.description, a.accelerator, a.slug, "shortcut hotkey"].filter(Boolean).join(" "),
+            tier: 6,
+            target: { actionId: a.id }
+          };
+        }));
+      }, function () {});
+    }
+
+    if (kinds.models && typeof api.customModelsConfig === "function") {
+      api.customModelsConfig().then(function (res) {
+        if (failed(res) || !Array.isArray(res.providers)) return;
+        var out = [];
+        res.providers.forEach(function (p) {
+          if (!p) return;
+          if (p.id || p.name) {
+            out.push({
+              kind: "models",
+              title: p.name || p.id,
+              keywords: [p.id, p.baseUrl, "custom model provider"].filter(Boolean).join(" "),
+              tier: 6,
+              target: { rowTitle: p.name || p.id }
+            });
+          }
+          if (Array.isArray(p.models)) {
+            p.models.forEach(function (m) {
+              if (!m) return;
+              var label = m.name || m.id || "";
+              if (!label) return;
+              out.push({
+                kind: "models",
+                title: label,
+                keywords: [m.id, m.alias, p.name, p.id, "custom model"].filter(Boolean).join(" "),
+                tier: 6,
+                target: { rowTitle: label }
+              });
+            });
+          }
+        });
+        pushBatch(out);
+      }, function () {});
+    }
+
+    if (kinds.deploy && typeof api.deployRead === "function") {
+      api.deployRead().then(function (res) {
+        if (failed(res) || !Array.isArray(res.keys)) return;
+        pushBatch(res.keys.map(function (k) {
+          var label = k.label || k.key;
+          return {
+            kind: "deploy",
+            title: label,
+            keywords: [k.key, k.note, k.group, "deployment 3p managed"].filter(Boolean).join(" "),
+            tier: 6,
+            target: { filter: k.key }
+          };
+        }));
+      }, function () {});
+    }
+
+    if (kinds.flags && typeof api.flagsCatalog === "function") {
+      api.flagsCatalog().then(function (res) {
+        if (failed(res) || !Array.isArray(res.entries)) return;
+        pushBatch(res.entries.map(function (f) {
+          return {
+            kind: "flags",
+            title: f.id,
+            keywords: f.note || "",
+            tier: 8,
+            minLen: 2,
+            target: { filter: f.id }
+          };
+        }));
+      }, function () {});
+    }
+  }
+
+  function matchScore(title, keywords, tokens, baseTier) {
+    var tl = (title || "").toLowerCase();
+    var kl = (keywords || "").toLowerCase();
+    var all = tl + " " + kl;
+    for (var i = 0; i < tokens.length; i++) {
+      if (all.indexOf(tokens[i]) < 0) return -1;
+    }
+    var full = tokens.join(" ");
+    if (tl === full) return baseTier;
+    if (tl.indexOf(full) === 0) return baseTier + 0.1;
+    var allInTitle = true;
+    for (var j = 0; j < tokens.length; j++) {
+      if (tl.indexOf(tokens[j]) < 0) { allInTitle = false; break; }
+    }
+    if (allInTitle) return baseTier + 0.5;
+    return baseTier + 1.5;
+  }
+
+  function searchExtraSettings(st, rawQuery) {
+    var q = (rawQuery || "").trim().toLowerCase();
+    if (!q) return [];
+    var tokens = q.split(/\s+/).filter(Boolean);
+    if (!tokens.length) return [];
+
+    var kinds = activeNavKinds();
+    var buckets = {};
+    function bucketFor(kind) {
+      if (!buckets[kind]) {
+        var nav = kinds[kind];
+        var meta = EXTRA_SEARCH_SECTIONS[kind] || { title: nav ? nav.label : kind, keywords: "" };
+        buckets[kind] = {
+          kind: kind,
+          sectionTitle: meta.title,
+          icon: nav ? nav.icon : ICON_FEATURES,
+          sectionScore: 999,
+          nameMatched: false,
+          children: [],
+          seen: {}
+        };
+      }
+      return buckets[kind];
+    }
+
+    // 1. Sections (NAV_ITEMS)
+    for (var i = 0; i < NAV_ITEMS.length; i++) {
+      var nav = NAV_ITEMS[i];
+      var meta = EXTRA_SEARCH_SECTIONS[nav.kind] || { title: nav.label, keywords: "" };
+      var s = matchScore(meta.title + " " + nav.label, meta.keywords, tokens, 0);
+      if (s >= 0) {
+        var b = bucketFor(nav.kind);
+        b.sectionScore = Math.min(b.sectionScore, s);
+        b.nameMatched = s < 1;
+      }
+    }
+
+    // 2. Static settings + dynamic items
+    var pool = [];
+    for (var j = 0; j < EXTRA_SEARCH_STATIC.length; j++) {
+      var item = EXTRA_SEARCH_STATIC[j];
+      if (!kinds[item.kind]) continue;
+      pool.push({
+        kind: item.kind,
+        title: item.title,
+        keywords: item.keywords || "",
+        tier: 2,
+        minLen: 1,
+        target: item.section ? { section: item.section } : item.rowTitle ? { rowTitle: item.rowTitle } : null
+      });
+    }
+    for (var d = 0; d < st.dynamicItems.length; d++) {
+      var di = st.dynamicItems[d];
+      if (kinds[di.kind]) pool.push(di);
+    }
+
+    for (var p = 0; p < pool.length; p++) {
+      var entry = pool[p];
+      if (entry.minLen && q.length < entry.minLen) continue;
+      var sc = matchScore(entry.title, entry.keywords, tokens, entry.tier);
+      if (sc < 0) continue;
+      var bk = bucketFor(entry.kind);
+      var dedup = entry.title.toLowerCase();
+      if (bk.seen[dedup]) continue;
+      bk.seen[dedup] = 1;
+      bk.children.push({ title: entry.title, score: sc, target: entry.target || null });
+      if (sc < bk.sectionScore) bk.sectionScore = sc;
+    }
+
+    var groups = Object.keys(buckets).map(function (k) { return buckets[k]; });
+    groups.sort(function (a, b) { return a.sectionScore - b.sectionScore; });
+
+    var rows = [];
+    var MAX_CHILDREN = 3;
+    for (var g = 0; g < groups.length; g++) {
+      var grp = groups[g];
+      grp.children.sort(function (a, b) { return a.score - b.score; });
+
+      if (!grp.nameMatched && grp.children.length === 1) {
+        var only = grp.children[0];
+        rows.push({
+          type: "hit",
+          kind: grp.kind,
+          icon: grp.icon,
+          title: grp.sectionTitle,
+          via: only.title,
+          target: only.target
+        });
+        continue;
+      }
+
+      rows.push({
+        type: "hit",
+        kind: grp.kind,
+        icon: grp.icon,
+        title: grp.sectionTitle,
+        via: "",
+        target: null
+      });
+
+      var limit = st.expandedKinds[grp.kind] ? grp.children.length : MAX_CHILDREN;
+      var showN = Math.min(grp.children.length, limit);
+      for (var c = 0; c < showN; c++) {
+        rows.push({
+          type: "child",
+          kind: grp.kind,
+          title: grp.children[c].title,
+          target: grp.children[c].target
+        });
+      }
+      var rest = grp.children.length - showN;
+      if (rest > 0) {
+        rows.push({
+          type: "more",
+          kind: grp.kind,
+          count: rest,
+          title: "+" + rest + " more"
+        });
+      }
+    }
+    return rows;
+  }
+
+  function appendHighlighted(node, text, query) {
+    var str = String(text || "");
+    var q = (query || "").trim().toLowerCase();
+    if (!q) { node.textContent = str; return; }
+    var tokens = q.split(/\s+/).filter(Boolean);
+    var lower = str.toLowerCase();
+    var ranges = [];
+    for (var t = 0; t < tokens.length; t++) {
+      var tok = tokens[t];
+      var pos = 0;
+      while ((pos = lower.indexOf(tok, pos)) >= 0) {
+        ranges.push([pos, pos + tok.length]);
+        pos += tok.length;
+      }
+    }
+    if (!ranges.length) { node.textContent = str; return; }
+    ranges.sort(function (a, b) { return a[0] - b[0]; });
+    var merged = [ranges[0]];
+    for (var r = 1; r < ranges.length; r++) {
+      var last = merged[merged.length - 1];
+      if (ranges[r][0] <= last[1]) last[1] = Math.max(last[1], ranges[r][1]);
+      else merged.push(ranges[r]);
+    }
+    var cur = 0;
+    for (var m = 0; m < merged.length; m++) {
+      if (merged[m][0] > cur) node.appendChild(document.createTextNode(str.slice(cur, merged[m][0])));
+      node.appendChild(el("mark", "cdbx-sr-mark", str.slice(merged[m][0], merged[m][1])));
+      cur = merged[m][1];
+    }
+    if (cur < str.length) node.appendChild(document.createTextNode(str.slice(cur)));
+  }
+
+  function findSearchPopupBox(st, input) {
+    var ac = input && input.getAttribute("aria-controls");
+    if (ac) {
+      st.controlsId = ac;
+      var byAc = document.getElementById(ac);
+      if (byAc && byAc.isConnected) return byAc;
+    }
+    if (st.controlsId) {
+      var cached = document.getElementById(st.controlsId);
+      if (cached && cached.isConnected) return cached;
+    }
+    // Upstream's SettingsNavSearch renders `<p role="status" class="sr-only">`
+    // immediately followed by `<div id="..." tabindex="-1">` inside the popover.
+    var candidates = document.querySelectorAll('p[role="status"] + div[tabindex="-1"][id]');
+    if (!candidates.length) return null;
+    var inRect = null;
+    try {
+      var r = input.getBoundingClientRect();
+      if (r.width > 0 || r.height > 0) inRect = r;
+    } catch (e) {}
+    var best = null;
+    var bestDist = Infinity;
+    for (var i = 0; i < candidates.length; i++) {
+      var cand = candidates[i];
+      if (cand.closest && cand.closest(".cdbx-panel")) continue;
+      if (!inRect) { best = cand; break; }
+      try {
+        var cr = cand.getBoundingClientRect();
+        if (cr.width === 0 && cr.height === 0) continue;
+        var dist = Math.abs(cr.left - inRect.left) + Math.abs(cr.top - inRect.bottom);
+        if (dist < bestDist) { bestDist = dist; best = cand; }
+      } catch (e2) {}
+    }
+    if (best) st.controlsId = best.id;
+    return best;
+  }
+
+  function restoreHiddenEmpty(box) {
+    if (!box) return;
+    var hidden = box.querySelectorAll('[data-cdbx-sr-hidden="1"]');
+    for (var i = 0; i < hidden.length; i++) {
+      hidden[i].style.display = hidden[i].getAttribute("data-cdbx-sr-prevdisp") || "";
+      hidden[i].removeAttribute("data-cdbx-sr-hidden");
+      hidden[i].removeAttribute("data-cdbx-sr-prevdisp");
+    }
+  }
+
+  function upstreamOptionsIn(box) {
+    if (!box) return [];
+    var all = box.querySelectorAll('[role="option"]');
+    var out = [];
+    for (var i = 0; i < all.length; i++) {
+      if (!all[i].closest || !all[i].closest(".cdbx-sr-wrap")) out.push(all[i]);
+    }
+    return out;
+  }
+
+  function clearSearchInput(input) {
+    if (!input) return;
+    try {
+      var desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+      if (desc && typeof desc.set === "function") desc.set.call(input, "");
+      else input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    } catch (e) {
+      input.value = "";
+    }
+    try { input.blur(); } catch (e2) {}
+  }
+
+  function detachSettingsSearch() {
+    var st = searchState;
+    searchState = null;
+    if (!st) return;
+    if (st.timer) { clearTimeout(st.timer); st.timer = 0; }
+    if (st.popupObserver) { st.popupObserver.disconnect(); st.popupObserver = null; }
+    if (st.bodyObserver) { st.bodyObserver.disconnect(); st.bodyObserver = null; }
+    if (st.popupBox && st.popupBox.isConnected) {
+      restoreHiddenEmpty(st.popupBox);
+      var old = st.popupBox.querySelector(".cdbx-sr-wrap");
+      if (old) old.remove();
+    }
+    if (st.dialog && st.onInput) {
+      st.dialog.removeEventListener("input", st.onInput, true);
+      st.dialog.removeEventListener("keydown", st.onKeyDown, true);
+      st.dialog.removeEventListener("focusin", st.onFocusIn, true);
+    }
+  }
+
+  function attachSettingsSearch(dialog) {
+    detachSettingsSearch();
+    var st = {
+      dialog: dialog,
+      input: null,
+      controlsId: "",
+      popupBox: null,
+      popupObserver: null,
+      bodyObserver: null,
+      dynamicStarted: false,
+      dynamicItems: [],
+      expandedKinds: {},
+      lastQuery: "",
+      activeIdx: -1,
+      mutating: false,
+      timer: 0
+    };
+    searchState = st;
+
+    function setActiveExtra(idx) {
+      st.activeIdx = idx;
+      if (!st.popupBox) return;
+      var wrap = st.popupBox.querySelector(".cdbx-sr-wrap");
+      if (!wrap) return;
+      var opts = wrap.querySelectorAll(".cdbx-sr-opt");
+      for (var i = 0; i < opts.length; i++) {
+        var on = i === idx;
+        if (on) {
+          opts[i].setAttribute("data-highlighted", "");
+          opts[i].setAttribute("aria-selected", "true");
+          try { opts[i].scrollIntoView({ block: "nearest" }); } catch (e) {}
+        } else {
+          opts[i].removeAttribute("data-highlighted");
+          opts[i].setAttribute("aria-selected", "false");
+        }
+      }
+    }
+
+    function activateExtraRow(row) {
+      if (row.type === "more") {
+        st.expandedKinds[row.kind] = true;
+        syncNow();
+        if (st.input) {
+          try { st.input.focus({ preventScroll: true }); } catch (e) {}
+        }
+        return;
+      }
+      var input = st.input;
+      st.activeIdx = -1;
+      st.expandedKinds = {};
+      if (st.popupBox) {
+        restoreHiddenEmpty(st.popupBox);
+        var old = st.popupBox.querySelector(".cdbx-sr-wrap");
+        if (old) old.remove();
+      }
+      clearSearchInput(input);
+      if (!mounted || !mounted.items) return;
+      for (var i = 0; i < mounted.items.length; i++) {
+        if (mounted.items[i].kind === row.kind) {
+          show(row.kind, mounted.items[i], row.target || null);
+          return;
+        }
+      }
+    }
+
+    function bindPopupBox(box) {
+      if (st.popupBox === box) return;
+      if (st.popupObserver) { st.popupObserver.disconnect(); st.popupObserver = null; }
+      st.popupBox = box;
+      if (!box) return;
+      if (!box.hasAttribute("data-cdbx-sr-bound")) {
+        box.setAttribute("data-cdbx-sr-bound", "1");
+        // Clicking an upstream search result while an Extra panel is open must
+        // hand the content pane back to upstream.
+        box.addEventListener("click", function (ev) {
+          var opt = ev.target && ev.target.closest ? ev.target.closest('[role="option"]') : null;
+          if (!opt || opt.closest(".cdbx-sr-wrap")) return;
+          restoreUpstream();
+        }, true);
+        box.addEventListener("mousemove", function (ev) {
+          var opt = ev.target && ev.target.closest ? ev.target.closest('[role="option"]') : null;
+          if (opt && !opt.closest(".cdbx-sr-wrap") && st.activeIdx >= 0) {
+            setActiveExtra(-1);
+          }
+        }, true);
+      }
+      st.popupObserver = new MutationObserver(function (records) {
+        if (st.mutating || searchState !== st) return;
+        for (var i = 0; i < records.length; i++) {
+          var tgt = records[i].target;
+          if (tgt && tgt.closest && tgt.closest(".cdbx-sr-wrap")) continue;
+          scheduleSync();
+          return;
+        }
+      });
+      st.popupObserver.observe(box, { childList: true });
+    }
+
+    function syncNow() {
+      if (searchState !== st) return;
+      var input = st.input;
+      if (!input || !input.isConnected) return;
+      var raw = input.value || "";
+      var q = raw.trim();
+      if (!q) {
+        st.lastQuery = "";
+        st.activeIdx = -1;
+        st.expandedKinds = {};
+        if (st.bodyObserver) { st.bodyObserver.disconnect(); st.bodyObserver = null; }
+        if (st.popupBox && st.popupBox.isConnected) {
+          st.mutating = true;
+          try {
+            restoreHiddenEmpty(st.popupBox);
+            var w0 = st.popupBox.querySelector(".cdbx-sr-wrap");
+            if (w0) w0.remove();
+          } finally { st.mutating = false; }
+        }
+        return;
+      }
+
+      if (q !== st.lastQuery) {
+        st.lastQuery = q;
+        st.activeIdx = -1;
+        st.expandedKinds = {};
+      }
+
+      loadDynamicSearchItems(st, scheduleSync);
+
+      var box = findSearchPopupBox(st, input);
+      if (!box) {
+        // The Base UI popover portal may mount on the next tick. Watch body
+        // briefly until it appears.
+        if (!st.bodyObserver) {
+          st.bodyObserver = new MutationObserver(function () {
+            if (searchState !== st) return;
+            var found = findSearchPopupBox(st, st.input);
+            if (found) {
+              st.bodyObserver.disconnect();
+              st.bodyObserver = null;
+              syncNow();
+            }
+          });
+          st.bodyObserver.observe(document.body, { childList: true, subtree: true });
+        }
+        return;
+      }
+      if (st.bodyObserver) { st.bodyObserver.disconnect(); st.bodyObserver = null; }
+      bindPopupBox(box);
+
+      var rows = searchExtraSettings(st, q);
+      var upOpts = upstreamOptionsIn(box);
+      var solo = upOpts.length === 0;
+
+      st.mutating = true;
+      try {
+        var existing = box.querySelector(".cdbx-sr-wrap");
+        if (!rows.length) {
+          if (existing) existing.remove();
+          restoreHiddenEmpty(box);
+          return;
+        }
+
+        // Hide upstream's empty-state placeholder (never remove React's node).
+        if (solo) {
+          for (var c = 0; c < box.children.length; c++) {
+            var kid = box.children[c];
+            if (kid.classList.contains("cdbx-sr-wrap")) continue;
+            if (!kid.hasAttribute("data-cdbx-sr-hidden")) {
+              kid.setAttribute("data-cdbx-sr-hidden", "1");
+              kid.setAttribute("data-cdbx-sr-prevdisp", kid.style.display || "");
+              kid.style.display = "none";
+            }
+          }
+        } else {
+          restoreHiddenEmpty(box);
+        }
+
+        var wrap = existing || el("div", "cdbx-sr-wrap");
+        wrap.className = "cdbx-sr-wrap" + (solo ? " cdbx-sr-solo" : "");
+        clear(wrap);
+
+        var hdr = el("div", "cdbx-sr-hdr");
+        hdr.appendChild(el("span", "cdbx-navgroup", "Extra"));
+        wrap.appendChild(hdr);
+
+        rows.forEach(function (row, idx) {
+          var btn = el("button", "cdbx-sr-opt" +
+            (row.type === "child" ? " cdbx-sr-child" : row.type === "more" ? " cdbx-sr-more" : ""));
+          btn.type = "button";
+          btn.setAttribute("role", "option");
+          btn.setAttribute("tabindex", "-1");
+          btn.setAttribute("aria-selected", "false");
+          btn.setAttribute("data-cdbx-sr-kind", row.kind);
+
+          if (row.type === "hit") {
+            var ic = el("span", "cdbx-sr-icon");
+            ic.setAttribute("aria-hidden", "true");
+            ic.appendChild(iconSvg(row.icon || ICON_FEATURES));
+            btn.appendChild(ic);
+            var body = el("span", "cdbx-sr-body");
+            var ttl = el("span", "cdbx-sr-title");
+            appendHighlighted(ttl, row.title, q);
+            body.appendChild(ttl);
+            if (row.via) {
+              var via = el("span", "cdbx-sr-via");
+              appendHighlighted(via, row.via, q);
+              body.appendChild(via);
+            }
+            btn.appendChild(body);
+          } else if (row.type === "child") {
+            var cBody = el("span", "cdbx-sr-title");
+            appendHighlighted(cBody, row.title, q);
+            btn.appendChild(cBody);
+          } else {
+            btn.textContent = row.title;
+          }
+
+          btn.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
+          btn.addEventListener("mousemove", function () { setActiveExtra(idx); });
+          btn.addEventListener("click", function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            activateExtraRow(row);
+          });
+          wrap.appendChild(btn);
+        });
+
+        if (wrap.parentElement !== box || box.lastElementChild !== wrap) {
+          box.appendChild(wrap);
+        }
+
+        if (solo && rows.length > 0 && st.activeIdx < 0) {
+          setActiveExtra(0);
+        } else if (st.activeIdx >= rows.length) {
+          setActiveExtra(solo ? 0 : -1);
+        } else if (st.activeIdx >= 0) {
+          setActiveExtra(st.activeIdx);
+        }
+      } finally {
+        st.mutating = false;
+      }
+    }
+
+    function scheduleSync() {
+      if (searchState !== st || st.timer) return;
+      st.timer = setTimeout(function () {
+        st.timer = 0;
+        syncNow();
+      }, 0);
+    }
+
+    st.onFocusIn = function (ev) {
+      if (!isSettingsSearchInput(ev.target)) return;
+      st.input = ev.target;
+      if ((ev.target.value || "").trim()) scheduleSync();
+    };
+
+    st.onInput = function (ev) {
+      if (!isSettingsSearchInput(ev.target)) return;
+      st.input = ev.target;
+      scheduleSync();
+    };
+
+    st.onKeyDown = function (ev) {
+      if (!isSettingsSearchInput(ev.target)) return;
+      st.input = ev.target;
+      var q = (ev.target.value || "").trim();
+      if (!q || !st.popupBox || !st.popupBox.isConnected) return;
+      var wrap = st.popupBox.querySelector(".cdbx-sr-wrap");
+      if (!wrap) return;
+      var exOpts = wrap.querySelectorAll(".cdbx-sr-opt");
+      if (!exOpts.length) return;
+      var upOpts = upstreamOptionsIn(st.popupBox);
+
+      if (ev.key === "Escape") {
+        st.activeIdx = -1;
+        return;
+      }
+
+      if (upOpts.length === 0) {
+        if (ev.key === "ArrowDown") {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          setActiveExtra((st.activeIdx + 1) % exOpts.length);
+        } else if (ev.key === "ArrowUp") {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          setActiveExtra((st.activeIdx - 1 + exOpts.length) % exOpts.length);
+        } else if (ev.key === "Enter" && !ev.repeat) {
+          var target = exOpts[st.activeIdx >= 0 ? st.activeIdx : 0];
+          if (target) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            target.click();
+          }
+        }
+        return;
+      }
+
+      // Both upstream and Extra options exist: step seamlessly from the end of
+      // upstream's list into Extra, and back.
+      var upIdx = -1;
+      for (var i = 0; i < upOpts.length; i++) {
+        if (upOpts[i].hasAttribute("data-highlighted")) { upIdx = i; break; }
+      }
+      if (st.activeIdx < 0) {
+        if (ev.key === "ArrowDown" && upIdx === upOpts.length - 1) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          setActiveExtra(0);
+        } else if (ev.key === "ArrowUp" && upIdx <= 0) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          setActiveExtra(exOpts.length - 1);
+        }
+      } else {
+        if (ev.key === "ArrowDown") {
+          if (st.activeIdx < exOpts.length - 1) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            setActiveExtra(st.activeIdx + 1);
+          } else {
+            // Let upstream's ArrowDown wrap back to upstream index 0.
+            setActiveExtra(-1);
+          }
+        } else if (ev.key === "ArrowUp") {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          if (st.activeIdx > 0) setActiveExtra(st.activeIdx - 1);
+          else setActiveExtra(-1);
+        } else if (ev.key === "Enter" && !ev.repeat) {
+          var exBtn = exOpts[st.activeIdx];
+          if (exBtn) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            exBtn.click();
+          }
+        }
+      }
+    };
+
+    dialog.addEventListener("focusin", st.onFocusIn, true);
+    dialog.addEventListener("input", st.onInput, true);
+    dialog.addEventListener("keydown", st.onKeyDown, true);
   }
 
   function install(dialog) {
@@ -6337,6 +8368,7 @@
       restoreUpstream();
     }, true);
 
+    attachSettingsSearch(dialog);
     diag("installed", "[ExtraSettings] Extra nav group added to the settings dialog (" +
       found.rows.length + " upstream nav rows, " +
       (built.fallback ? "appended behind a divider" :
@@ -6463,6 +8495,7 @@
     // forgetting about it, or it stays display:none with an orphan panel next to
     // it and the modal looks broken.
     if (mounted) {
+      detachSettingsSearch();
       restoreUpstream();
       mounted = null;
     }

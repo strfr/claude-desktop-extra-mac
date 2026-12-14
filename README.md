@@ -10,7 +10,7 @@
 [![AppImage](https://img.shields.io/endpoint?url=https://patrickjaja.github.io/claude-desktop-extra/badges/appimage.json)](https://github.com/patrickjaja/claude-desktop-extra#appimage-any-distro)
 [![Nix flake](https://img.shields.io/endpoint?url=https://patrickjaja.github.io/claude-desktop-extra/badges/nix.json)](https://github.com/patrickjaja/claude-desktop-extra#nixos--nix)
 
-**Anthropic's official Claude Desktop Linux build, repackaged for Arch, Fedora/RHEL, NixOS and AppImage (plus our own `.deb`), with Linux-only extras on top:** [Computer Use](#computer-use), [custom themes](#custom-themes), [multiple profiles](#multiple-profiles), [Quick Entry](#quick-entry), and more under [Settings → Extra](#the-extra-settings).
+**Anthropic's official Claude Desktop Linux build, repackaged for Arch, Fedora/RHEL, NixOS and AppImage (plus our own `.deb`), with Linux-only extras on top:** [Computer Use](#computer-use), [Install as app](#install-as-app-artifacts), [custom themes](#custom-themes), [multiple profiles](#multiple-profiles), [Quick Entry](#quick-entry), and more under [Settings → Extra](#the-extra-settings).
 
 Everything else - Chat, Cowork, Claude Code, Browser Tools, 3P inference - is Anthropic's own build. New upstream releases reach you automatically through your package manager. On Ubuntu 22.04+ / Debian 12+ you can also install [Anthropic's official `.deb`](https://code.claude.com/docs/en/desktop-linux) directly; this package is the same app with [Linux fixes](docs/patches.md#linux-compatibility) and the extras above.
 
@@ -25,6 +25,7 @@ Everything else - Chat, Cowork, Claude Code, Browser Tools, 3P inference - is An
 | Fedora / RHEL | `curl -fsSL https://patrickjaja.github.io/claude-desktop-extra/install-rpm.sh \| sudo bash && sudo dnf install claude-desktop-extra` |
 | NixOS / Nix | `nix run github:patrickjaja/claude-desktop-extra` |
 | Any distro | [AppImage from the latest release](https://github.com/patrickjaja/claude-desktop-extra/releases/latest) |
+| macOS | `./scripts/build-mac.sh --install` from a clone of this fork ([macOS](#macos)) |
 
 x86_64 and aarch64 are supported everywhere except Nix (x86_64 only). **Cowork** has two backends: cloud Cowork needs no KVM (for desktop tools this computer needs a TPM device key), and the optional local Cowork VM needs QEMU/KVM. See [Cowork setup](#cowork-setup-needs-devkvm). Details per distro:
 
@@ -98,7 +99,7 @@ sudo apt install claude-desktop-extra
 
 It replaces Anthropic's own `claude-desktop` package if installed (same files). The local Cowork VM tools come in as `Recommends`; the remaining step is Settings -> Extra -> Cowork (Linux) -> Enable KVM access, or the `kvm` group ([Cowork setup](docs/cowork.md)).
 
-Without the repo: `wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/claude-desktop-extra_5.11492.5-2_amd64.deb && sudo dpkg -i claude-desktop-extra_*_amd64.deb`
+Without the repo: `wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/claude-desktop-extra_19.9903.1-4_amd64.deb && sudo dpkg -i claude-desktop-extra_*_amd64.deb`
 </details>
 
 <a name="fedora--rhel-dnf-repository"></a>
@@ -113,7 +114,7 @@ sudo dnf install claude-desktop-extra
 
 The local Cowork VM tools come in as weak deps; the remaining step is Settings -> Extra -> Cowork (Linux) -> Enable KVM access, or the `kvm` group ([Cowork setup](docs/cowork.md)).
 
-Without the repo: `wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/claude-desktop-extra-5.11492.5-2.x86_64.rpm && sudo dnf install ./claude-desktop-extra-*.x86_64.rpm`
+Without the repo: `wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/claude-desktop-extra-19.9903.1-4.x86_64.rpm && sudo dnf install ./claude-desktop-extra-*.x86_64.rpm`
 </details>
 
 <a name="nixos--nix"></a>
@@ -136,7 +137,7 @@ A background display for Claude: `programs.claude-desktop-extra.backgroundDispla
 Works on standard and immutable distros (Bazzite, Silverblue/Kinoite, SteamOS, Universal Blue). The `claude://` handler for sign-in registers itself on first launch.
 
 ```bash
-wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/Claude_Desktop-5.11492.5-x86_64.AppImage
+wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/Claude_Desktop-19.9903.1-4-x86_64.AppImage
 chmod +x Claude_Desktop-*-x86_64.AppImage && ./Claude_Desktop-*-x86_64.AppImage
 ```
 
@@ -148,6 +149,32 @@ Delta updates: `appimageupdatetool Claude_Desktop-*.AppImage`. Works with AppIma
 <summary><b>From Source</b></summary>
 
 Clone the repo and run `./scripts/build-local.sh --install`. No automatic updates; pull and rebuild.
+</details>
+
+<a name="macos"></a>
+<details>
+<summary><b>macOS (Claude Extra.app)</b></summary>
+
+`scripts/build-mac.sh` copies the official `/Applications/Claude.app`, patches the copy and writes **Claude Extra.app**; the original app is never changed. The official app must be the version in [`.upstream-version`](.upstream-version), or the build warns and fails on the first patch that no longer matches. Details: [docs/macos.md](docs/macos.md).
+
+Install, once:
+
+```bash
+brew install nim node
+brew install --cask claude            # skip if Claude.app is already in /Applications
+git clone https://github.com/strfr/claude-desktop-extra-mac.git && cd claude-desktop-extra-mac
+./scripts/build-mac.sh --install      # -> ~/Applications/Claude Extra.app
+```
+
+Claude Extra.app shares sign-in and data with Claude.app; run one at a time. On first launch, and after every rebuild, choose **Always Allow** at the "Claude Safe Storage" keychain prompt.
+
+Update: Claude Extra.app does not update itself. After the patches here have been refitted to a new Claude version, update both and rebuild:
+
+```bash
+brew upgrade --cask claude
+git pull
+./scripts/build-mac.sh --install
+```
 </details>
 
 <a name="arm64--aarch64-raspberry-pi-5-nvidia-dgx-spark-jetson-etc"></a>
@@ -193,7 +220,7 @@ Check it with `curl -fsSL https://patrickjaja.github.io/claude-desktop-extra/gpg
 
 Settings → **Extra** holds everything this project adds, no config file or `sudo` needed:
 
-- **[Themes](docs/themes.md)** - pick one of 123 palettes and 33 animated SVG backdrops (or your own), applied live across Chat, Cowork and Code.
+- **[Themes](docs/themes.md)** - pick one of 141 palettes and 50 animated SVG backdrops (or your own), applied live across Chat, Cowork and Code.
 - **[Community](docs/patches.md#community-features)** - opt-in switches such as Files quick open, panel tabs, diff view modes, custom models and Escape stops Computer Use (see [Computer Use](docs/cu-escape-abort.md)).
 - **[Models](docs/custom-models.md)** - providers and models for the Code tab's model picker.
 - **[Anthropic](docs/feature-flags.md)** - every upstream feature flag as a switch.
@@ -211,12 +238,19 @@ Settings → **Extra** holds everything this project adds, no config file or `su
 | ![Settings → Extra → Anthropic](docs/extra/anthropic-features.png) | ![Settings → Extra → Deployment](docs/extra/deployment.png) |
 </details>
 
+<details>
+<summary><b>Demo: Extra features walkthrough</b></summary>
+
+![Extra features walkthrough demo](docs/extra/extra-features-demo.gif)
+
+</details>
+
 ### The Code tab as an IDE
 
 Three Community switches make the Code tab work like VS Code:
 
 - **Files quick open** - <kbd>Ctrl</kbd>+<kbd>P</kbd> finds a file and opens it in the Files panel; `path:42` jumps to a line, and words match in any order (`user service` finds `user-service.spec.ts`).
-- **Panel tabs** - diff, terminal, browser and files open as tabs instead of a shrinking split; each gets the full width and keeps its state, <kbd>Ctrl</kbd>+<kbd>1</kbd>-<kbd>9</kbd> switches.
+- **Panel tabs** - turns on Anthropic's own tabbed side panel from the macOS app: diff, terminal, browser and files open as tabs instead of a shrinking split.
 - **Diff view modes** - the diff panel shows Working tree, Branch changes or Latest turn, against the branch you actually forked from, with expand/collapse all.
 
 Off by default; turn them on in Settings → Extra → Community. Details: [docs/code-tab.md](docs/code-tab.md).
@@ -237,13 +271,25 @@ What you get on top of plain clicking:
 
 Settings → Extra → **Cowork (Linux)** shows whether it works here and holds the switches. Cloud Cowork and Dispatch reach it only with TPM access for the device key (one click on that page): [details](docs/computer-use.md#computer-use-in-cloud-cowork-and-dispatch). Full guide: [docs/computer-use.md](docs/computer-use.md), per-session matrix: [dependencies](docs/computer-use-dependencies.md).
 
+## Install as app (Artifacts)
+
+Turn interactive artifacts into standalone desktop apps via **[Install as app (Beta)](https://claude.com/resources/articles/install-as-app)**. Anthropic currently ships this feature on **macOS and Windows only**; `claude-desktop-extra` brings full Linux compatibility today out of the box (always-on Linux patches, no flags to flip).
+
+- **All three permission tiers** work: **Default** (isolated app), **App Permissions** (files/notifications/clipboard/shortcuts), and **Full Computer Access**.
+- **Native XDG integration:** writes a `.desktop` launcher under `~/.local/share/applications/` and `256×256` / `512×512` PNG icons under `~/.local/share/icons/hicolor/`, so your desktop launcher finds and starts installed artifact apps directly (`claude-desktop --artifact-app=<id>`).
+- **Clean Wayland & X11 window grouping:** sets per-window `CHROME_DESKTOP` / `StartupWMClass` so compositors and panels group installed apps under their own entry and icon, while keeping `com.anthropic.Claude` portal identity intact; per-profile isolation (`CLAUDE_PROFILE`), **Show in File Manager**, icon updates, badge counts and **Uninstall** are all wired cleanly to Linux.
+
+| Artifact menu | Confirmation dialog | Desktop launcher |
+|---|---|---|
+| ![Install as app menu option on an artifact](docs/artifact-apps/install-as-app-menu.png) | ![Install artifact as an app confirmation dialog](docs/artifact-apps/install-as-app-dialog.png) | ![Installed artifact app in desktop application launcher](docs/artifact-apps/install-as-app-launcher.png) |
+
 ## Custom Themes
 
-123 dual light/dark palettes and 33 live animated SVG backdrops with frosted-glass panels across **Chat, Cowork and Code** - including a full **GTA I-VI** series (`gta-i` .. `gta-vi`), reworked gaming themes (`mario`, `zelda`, `final-fantasy`, `warcraft`, `dragonball`, `playstation`, `gameboy`), 20 scene themes from Anthropic's [Claude Code interface mod examples](https://code.claude.com/docs/en/plugins/mods/interface#put-a-backdrop-behind-the-conversation) (no plugin needed), and 84 community palettes. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> (or open Settings → Extra → Themes) to switch themes and backdrops live, or combine them with **Transparent window**. Theme files reload live for [matugen](https://github.com/InioX/matugen), pywal and wallust. The new animated backdrops are our first pass and we will keep polishing them - PRs with your own light/dark palettes, animated SVG backdrops and custom SVG spinners are very welcome! Guide: [docs/themes.md](docs/themes.md), gallery: [themes/PALETTES.md](themes/PALETTES.md).
+141 dual light/dark palettes and 50 live animated SVG backdrops with frosted-glass panels across **Chat, Cowork and Code** - including a minimal **Linux** distro section (`cachyos`, `arch-linux`, `ubuntu`, `linux-mint`, `fedora`, `debian`, `nixos`, `opensuse`, `pop-os`, `manjaro`, `endeavouros`, `kali-linux`, `gentoo`, `zorin-os`, `linux-from-scratch`), **Gaming** (the **GTA I-VI** series, `mario`, `ark-hangar`, `zelda`, `final-fantasy`, `warcraft`, `dragonball`, `playstation`, `gameboy`), 21 **Scenes** (20 from Anthropic's [Claude Code interface mod examples](https://code.claude.com/docs/en/plugins/mods/interface#put-a-backdrop-behind-the-conversation), no plugin needed, plus `neon-rain`) and 84 community palettes. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> (or open Settings → Extra → Themes) to switch themes and backdrops live, or combine them with **Transparent window**. Theme files reload live for [matugen](https://github.com/InioX/matugen), pywal and wallust. PRs with your own light/dark palettes, animated SVG backdrops and custom SVG spinners are very welcome! Guide: [docs/themes.md](docs/themes.md), gallery: [themes/PALETTES.md](themes/PALETTES.md).
 
-| GTA VI (Vice City neon) | Winter / Snow Pines |
-|---|---|
-| ![GTA VI theme with live animated backdrop](docs/extra/themes-gta-vi.gif) | ![Winter Snow Pines animated backdrop](docs/extra/themes-winter.gif) |
+| GTA I (1997 top-down chase) | GTA VI (Vice City sunset) | Winter / Snow Pines |
+|---|---|---|
+| ![GTA I theme with live animated police-and-taxi chase](docs/extra/themes-gta-i.gif) | ![GTA VI theme with live animated backdrop](docs/extra/themes-gta-vi.gif) | ![Winter Snow Pines animated backdrop](docs/extra/themes-winter.gif) |
 
 ## Multiple Profiles
 
@@ -257,11 +303,11 @@ Global hotkey popup (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd>) on the mon
 
 Run on Bedrock, Vertex AI, Azure AI Foundry or any Anthropic-compatible gateway, without a claude.ai login. Configure it in Settings → Extra → Deployment, or fleet-wide via `/etc/claude-desktop/managed-settings.json`. Linux guide: [docs/third-party-inference.md](docs/third-party-inference.md).
 
-**Non-Anthropic models through your gateway:** upstream silently drops gateway model IDs that do not look Anthropic (DeepSeek, Qwen, GLM, Kimi, gpt-oss, ...) from the model list and falls back to the default model. Turn on Settings → Extra → Community Features → **Allow non-Anthropic models** (opt-in, 3P mode, restart) to keep them in the model list, the picker and running sessions; HIPAA and admin model allowlists still apply. Recipe with an EU gateway: [docs/cookbook/opper-gateway.md](docs/cookbook/opper-gateway.md), more recipes in [docs/cookbook/](docs/cookbook/).
+**Non-Anthropic models through your gateway:** upstream silently drops gateway model IDs that do not look Anthropic (DeepSeek, Qwen, GLM, Kimi, gpt-oss, ...) from the model list and falls back to the default model. Turn on Settings → Extra → Community Features → **Allow non-Anthropic models** (opt-in, 3P mode, restart) to keep them in the model list, the picker and running sessions; HIPAA and admin model allowlists still apply. Recipe with an EU gateway: [docs/cookbook/opper-gateway.md](docs/cookbook/opper-gateway.md), more recipes in [docs/cookbook/](docs/cookbook/). A local server such as Ollama works as the gateway too, which puts a local model into Chat, Cowork and Code: [docs/cookbook/ollama.md](docs/cookbook/ollama.md#chat-cowork-and-code-on-ollama-3p-mode).
 
 ## Custom Models
 
-Use models from other providers (DeepSeek, Kimi, GLM, MiniMax, Qwen, OpenRouter, a gateway, or Anthropic's API on your API credit) in the Code tab's model picker, next to Anthropic's. Sessions on them use your own key; everything else stays on your subscription. Off by default: add a provider in Settings → Extra → Models and turn it on. Details: [docs/custom-models.md](docs/custom-models.md).
+Use models from other providers (DeepSeek, Kimi, GLM, MiniMax, Qwen, OpenRouter, a gateway, Anthropic's API on your API credit, or a local model server such as Ollama) in the Code tab's model picker, next to Anthropic's. Sessions on them use your own key (a local server needs none); everything else stays on your subscription. Off by default: add a provider in Settings → Extra → Models and turn it on. Local Code sessions only: Chat and Cowork stay on Claude's models (to run those on your own models, see [Third-Party / Enterprise Inference](#third-party--enterprise-inference)). While it is on, Remote Control is not available in Code sessions. Details: [docs/custom-models.md](docs/custom-models.md); local models: [docs/cookbook/ollama.md](docs/cookbook/ollama.md).
 
 ## Feature Flag Overrides (advanced)
 
@@ -269,11 +315,11 @@ Override Anthropic's server-side feature flags in `~/.config/Claude/claude-deskt
 
 ## Patches
 
-We patch the official `app.asar` at repackage time: [`patches/community/`](docs/patches.md#community-features) (25 patches, opt-in features), [`patches/core/`](docs/patches.md#core-infrastructure) (10, infrastructure) and [`patches/linux/`](docs/patches.md#linux-compatibility) (39, Linux fixes). A patch that stops matching fails the build, and a patch is removed once upstream ships the behavior. Catalog: [docs/patches.md](docs/patches.md).
+We patch the official `app.asar` at repackage time: [`patches/community/`](docs/patches.md#community-features) (30 patches, opt-in features), [`patches/core/`](docs/patches.md#core-infrastructure) (12, infrastructure) and [`patches/linux/`](docs/patches.md#linux-compatibility) (38, Linux fixes). A patch that stops matching fails the build, and a patch is removed once upstream ships the behavior. Catalog: [docs/patches.md](docs/patches.md).
 
 ## Command-line flags
 
-`claude-desktop --help` lists them (`--profile=NAME`, `--toggle`, `--diagnose`, `--1p` / `--3p`, ...). Reference: [docs/command-line.md](docs/command-line.md). Environment variables (e.g. `CLAUDE_DISABLE_GPU=1` or `CLAUDE_GPU_BACKEND=angle-gl` for a white screen or GPU crash): [docs/environment-variables.md](docs/environment-variables.md).
+`claude-desktop --help` lists them (`--profile=NAME`, `--toggle`, `--diagnose`, `--1p` / `--3p`, ...). Reference: [docs/command-line.md](docs/command-line.md). Environment variables (e.g. `CLAUDE_DISABLE_GPU=1` or `CLAUDE_GPU_BACKEND=angle-gl` for a white screen or GPU crash): [docs/environment-variables.md](docs/environment-variables.md). Chromium/Electron switches that should apply to every launch go in [`~/.config/claude-desktop-flags.conf`](docs/environment-variables.md#persistent-electron-flags).
 
 ## Troubleshooting
 
@@ -298,6 +344,8 @@ To add a feature, write one patch following [Adding your own feature](docs/patch
 
 ## See Also
 
+- [claude-desktop-extra for Windows](https://github.com/stratosjl/claude-desktop-extra/releases/latest) - portable Windows 11 build with profiles, themes, custom models and Settings → Extra. Download the `.zip`, unzip and run `Install.cmd`. Thanks to maintainer [@stratosjl](https://github.com/stratosjl) for supporting it.
+- [claude-web-theme](https://github.com/mollymillions2035/claude-web-theme) - a Chrome extension that themes claude.ai in the browser. It imports Claude Desktop Extra theme files (`.jsonc`), including animated backdrops embedded as SVG. A Chrome Web Store release is planned; until then, build it and load it unpacked. Thanks to [@mollymillions2035](https://github.com/mollymillions2035) for building it.
 - [tweakcc](https://github.com/Piebald-AI/tweakcc) - a CLI tool for customizing Claude Code (system prompts, themes, UI). Same patching-JS-to-make-it-yours energy. Thanks to the Piebald team.
 - [agent-skills](https://github.com/addyosmani/agent-skills) - production-grade engineering skills for AI coding agents; the maintainer uses them to spec, plan and build changes here.
 

@@ -2,13 +2,280 @@
 
 All notable changes to the claude-desktop-extra packages will be documented in this file.
 
+## 2026-12-13
+
+### Ollama context check on the Models and Deployment pages (#377)
+
+- **Why.** Ollama runs a model with a small default context (often 4,096 tokens) unless it is raised, and the context cannot be set per request. The app's requests are far larger, so newer models answer "the prompt is longer than the context length" and older ones cut the prompt and answer nonsense, while the Models page **test** still reported success.
+- **Models page.** After a successful **test** of a keyless or local provider, the line names the context Ollama runs the tested model with, and warns at 48,000 tokens or less (a Code session's request is about 47,000) or below the model's declared size. It also says how much of the model runs on the CPU.
+- **Deployment page.** With a gateway on this computer, a line under **Gateway base URL** shows Ollama's version and each loaded model's context, with a warning below 32,000 tokens and a **check again** button. Only a gateway on `localhost`, `127.0.0.0/8` or `[::1]` is asked, without its key; a server that is not Ollama shows nothing.
+- **Recipe.** [docs/cookbook/ollama.md](docs/cookbook/ollama.md) now puts the context first for both routes: the two ways a too-small context shows, how much each use needs, the model copy with `PARAMETER num_ctx` as the fix that needs no restart, and measurements on an 11 GB graphics card (a Chat answer in about 5 s; an 8B Llama 3.1 does not manage the tools).
+- **How.** One shared probe (`js/ollama_probe.js`, embedded by [`add_feature_extra_settings.nim`](patches/core/add_feature_extra_settings.nim)) asks Ollama's `/api/version` and `/api/ps`: no credentials, no redirects, 64 KiB and 3 s at most. New IPC channel `cdb-deploy:ollama`, which takes no address from the page.
+- **Custom models:** third-party mode is now recognised in named profiles too (userData `Claude-<profile>-3p`), so the Models page no longer says the models are in the Code picker there.
+
+## 2026-12-12
+
+### Local models in Chat and Cowork: the 3P route with Ollama, documented (#377)
+
+- **Ollama recipe.** [docs/cookbook/ollama.md](docs/cookbook/ollama.md) now starts with the choice of route: the Code tab next to Claude (custom models), or Chat, Cowork and Code on Ollama through third-party inference with Ollama as the gateway. The new section gives the values to set, a three-file setup for a second profile that needs no login, the Deployment page steps, and what to expect (request sizes, the Cowork VM, speed on a CPU, thinking).
+- **Models page.** The limits note now says that custom models do not reach Chat, and links to Extra -> Deployment for running Chat and Cowork on your own models.
+- **Deployment page.** The gateway auth scheme list offers only `bearer` and `x-api-key`, the values this build accepts (`auto` made the app reject the configuration). A stored value that a list no longer offers is shown as "not accepted by this build" instead of an empty field.
+- **Third-party inference guide.** Gateway rules corrected for v19.9903.1: base URL without `/v1`, plain http on loopback only, a key is required, Chat is on by default and `desktopHome` selects the surfaces; 3P logs are under `~/.config/Claude-3p/logs/`.
+
+## 2026-12-11
+
+### Custom models work again with current Claude Code, plus Ollama and providers without a key (#377)
+
+- **Routing moved into the app.** Claude Code 2.1.339 and later load no external code, so the preload that routed custom-model requests never ran and a session on a custom model went to Anthropic with an id it does not know. The app now runs a small local forwarder (`js/custom_models_gateway.js`, inside the app's main process, on a Unix socket only your user can open; no network port). Local Code sessions send their model requests to it: custom models go to their provider with its key, everything else goes on to Anthropic unchanged. The new sub-patches E and F in [`add_feature_custom_models.nim`](patches/community/add_feature_custom_models.nim) add the variables to the SDK's own env copy and guard model switches; `custom_models_preload.js` and `routes.json` are gone.
+- **What changes for users.** While custom models are on, Remote Control is not available in Code sessions (Claude Code refuses it for any session that does not talk to api.anthropic.com directly); custom models are for local Code sessions only; a custom model never reaches Anthropic: a session that is not routed fails with "The custom model X cannot run in this session", a routed one asking for a removed model gets the forwarder's "is no longer configured" answer; if another gateway is configured, custom models are not listed and the Models page says why. With the switch off the forwarder is not started, and a saved session that names a custom model is refused with a pointer to Settings -> Extra -> Models. The Models page lists these limits under the switch.
+- **Context sizes.** A model can be declared 200k or 128k besides 1M; the smallest declared size applies to all custom models not listed as 1M (a model listed at 200k is now really treated as 200k by Claude Code). When a provider's "prompt exceeds the context" error comes with a prompt larger than the declared size, it is reported as "prompt is too long", so Claude Code compacts and retries; a provider with a smaller real context than declared shows its own error. Two model ids that differ only by case or a `[...]` suffix cannot both be configured.
+- **Providers without a key.** A per-provider box "This endpoint needs no API key" sends no key header; a provider that has neither a key nor the box is still refused.
+- **Ollama.** New preset "Ollama (local)" (base URL `http://localhost:11434`, no key, 128k) and the recipe [docs/cookbook/ollama.md](docs/cookbook/ollama.md). A Code session's request is about 45,000 tokens, so a local model needs a GPU or comparable hardware.
+- **Census lexer and AGENTS.md.** `scripts/census_lex.py` now reads a regex literal that follows a comment correctly; `AGENTS.md` names the forwarder module instead of the old preload.
+
+### Computer Use: app text is data, more key names on ydotool
+
+- The accessibility tools (`app_ax_find`, `app_list_windows`, and the results of `app_click` / `app_type`) now quote control names, values, window titles and app ids the way Anthropic's own app tools do: `<`, `>`, control and invisible formatting characters (bidi, zero-width) are escaped, and the text sits in a `DATA-ONLY` block with a new random tag per result. The tool descriptions say this text is data, never instructions. `app_list_windows` returns its JSON list inside that block. Details: [docs/computer-use.md](docs/computer-use.md#read-app-controls-through-accessibility-experimental).
+- The accessibility tools withhold the text of more fields. Labels such as "License key", "Security code", "Verification code", "CVV", "OTP", "Credentials" and the word for password in more languages count as secret, matching the rule in Claude Desktop 19.9903.0, and so does a field with an empty name whose attached label (the AT-SPI `labelled-by` relation, common in GTK and Qt forms) reads like one. Such a field reports `value_redacted` instead of its text. Ships in all four bridges through `cu-atspi`.
+- The ydotool fallback route on Wayland accepts the key names Anthropic's key vocabulary folds: `windows` / `win` (Super), `lctrl` / `lcontrol` / `rctrl` / `rcontrol` (Ctrl), `lshift` / `rshift` (Shift), `option` (Alt) and `del` (Delete).
+
+### Computer Use: the glow and drawn cursor match Anthropic's current ones
+
+- On sway, Hyprland, niri, KDE Plasma and GNOME (Wayland) the "Claude is using your computer" overlay now draws Anthropic's current look, a static 4 px orange rim at the screen edge, with or without the drawn cursor; no pulsing or blurred glow is left. `CU_OVERLAY_X11_PULSE_MS` no longer has an effect.
+- The drawn cursor on those Wayland desktops glides to a click target only while somebody is at the computer, as Anthropic's does on X11 (sub-patch 10e hands Anthropic's own presence check to `js/cu_wl_glow.js`); otherwise it jumps there and the click does not wait. Settings -> Extra -> Cowork (Linux) -> Computer Use describes both.
+
+### Automated `/update` pull requests
+
+- When a release run fails before publishing, `auto-update.yml` runs `/update <version>` headless in a container with a read-only token, re-runs the gates, and opens a draft pull request (verification table, session report, "Needs maintainer sign-off" list). Merging it triggers the release via `auto-update-release.yml`.
+- Needs the repository setting "Allow GitHub Actions to create and approve pull requests" and the secret `CLAUDE_TOKEN_CI`; without the setting, the branch is pushed and the tracking issue links to open the PR by hand. Start or smoke-test by hand with `gh workflow run auto-update.yml -f version=<version> [-f mode=smoke]`.
+- The run also checks out the seven Computer Use repositories (`cu-atspi`, `cu-overlay`, `cu-abort-watch`, `x11-bridge`, `wlroots-bridge`, `gnome-bridge`, `kwin-portal-bridge`). When an upstream change needs an adjustment there, the session commits in them and the publish job pushes those commits to each repository's `main` with a per-repository deploy key (secrets `BRIDGE_KEY_<NAME>`), only when that repository's own checks are green; the PR body lists them under "Bridge commits". They ship with the next release.
+
+## 2026-12-10
+
+### Upstream v19.9903.0 compatibility update
+
+- Updated patches, Computer Use runtime helpers, test harnesses, and baselines for **Claude Desktop v19.9903.0** (Electron 45.7.0, Claude Code CLI 2.1.341, Agent SDK 0.3.341).
+- **Patch & CU runtime re-fits:** updated [`fix_updater_state_linux.nim`](patches/linux/fix_updater_state_linux.nim) (outer `heldForAdmin` ternary), [`add_feature_window_transparency.nim`](patches/community/add_feature_window_transparency.nim) (`getDefaultWindowOptions(a.props)` pop-out arg), [`add_feature_auto_archive_grace_ion.nim`](patches/community/add_feature_auto_archive_grace_ion.nim) (`var` declarations and top-level `var` alias resolution in Rolldown-built `ion-dist`), [`fix_computer_use_linux.nim`](patches/linux/fix_computer_use_linux.nim) (`4h` nested win32 guard, `15d` comma-separated `xd` local, `17f` extracted dialog-tracking helper), [`js/cu_linux_executor.js`](js/cu_linux_executor.js) (new `claude-ui-generated://page/cu-glow/` and `mkdtemp` glow window URLs), and [`js/cu_handler_injection.js`](js/cu_handler_injection.js) (`app_read_element` lock exemption and `\p{Default_Ignorable_Code_Point}` display-name guard).
+- Refreshed the GrowthBook flag catalog (`1,751` entries, `CATALOG_EXPECTED = 1751` in [`js/growthbook_overrides.js`](js/growthbook_overrides.js) and [`docs/claude-desktop-extra.jsonc`](docs/claude-desktop-extra.jsonc)), **Extra → Deployment** schema (`274` `flatKey`s and all 8 `inferenceProvider` options incl. `anthropicAws`, `anthropicGoogleCloud`, `mantle` in [`js/extra_settings_main.js`](js/extra_settings_main.js)), `baseline/*` audits, and strict predicate/refusal census baselines.
+
+### Sessions in the sidebar (thanks @dcelasun, #374)
+
+- Added [`add_feature_sidebar_sessions.nim`](patches/community/add_feature_sidebar_sessions.nim): a **Sessions** row right after **Search** in the Chat and Code tab sidebars (manageable in **Edit sidebar** — both Code modal and Chat inline edit — and **More**) opens the full list with **Active** and **Archived** tabs (`/recents` on Chat, `/epitaxy/sessions` or `/code/sessions` on Code). Settings -> Extra -> Community Features -> Code -> **Sessions in the sidebar** (off by default, applies live); the `.jsonc` key `sidebarSessions` locks it. Guide: [docs/sidebar-sessions.md](docs/sidebar-sessions.md).
+
+### Extra -> Community Features UI
+
+- Collapsed large configuration sections (**Jira issue tracker**, **Code session instructions**, **Trusted Auto-fix PR authors**) behind **Configure** / **Edit** toggles in **Settings -> Extra -> Community Features** (auto-expanding Jira when enabled unconfigured).
+
+### Configurable Code session instructions limit (thanks @VitzS7, #372)
+
+- Raised the default **Code session instructions** limit from `20000` to `50000` characters and made it configurable via `codeSessionInstructionsMaxChars` (`1000`-`500000` in `claude-desktop-extra.jsonc` or `.json`, `.jsonc` wins, invalid values keep `50000` with a row warning). The editor's `maxLength` and status line follow the active limit. Guide: [docs/code-session-instructions.md](docs/code-session-instructions.md).
+
+### Upstream v18.57950.2 compatibility update
+
+- Updated patches, test harnesses, and baselines for **Claude Desktop v18.57950.2** (Electron 45.6.1, Claude Code CLI 2.1.341, Agent SDK 0.3.341).
+- **Patch & harness re-fits:** updated [`add_feature_allow_non_anthropic_models.nim`](patches/community/add_feature_allow_non_anthropic_models.nim) (sub-patch E dotted `supportedFeatures()` callee), [`add_feature_auto_archive_grace.nim`](patches/community/add_feature_auto_archive_grace.nim) (sub-patch G minified `assessRemoval` call), [`add_feature_auto_archive_grace_ion.nim`](patches/community/add_feature_auto_archive_grace_ion.nim) (optional mouse-capture handlers on session-rail `<aside>`), [`add_feature_jira_tracker.nim`](patches/community/add_feature_jira_tracker.nim) (sub-patch B `.peek()` / `LocalSessionManager` await), [`add_feature_session_start_always_allow.nim`](patches/community/add_feature_session_start_always_allow.nim) (scope matcher export lookup to `apiSrc`), [`add_growthbook_overrides.nim`](patches/core/add_growthbook_overrides.nim) (wider setter tail span), [`fix_computer_use_linux.nim`](patches/linux/fix_computer_use_linux.nim) (`4f` registration wrapper, `15d` `clipboardIsBack` preamble), and [`fix_renderer_gone_suppressed_log.nim`](patches/linux/fix_renderer_gone_suppressed_log.nim) (nested `clean-exit` sibling-deaths guard), plus `scripts/census_lex.py` (CJS module wrapper + `...` spread before regex) and the affected `community`/`linux` test harnesses.
+- Refreshed the GrowthBook flag catalog (`1,694` store-consulted flags, numerically sorted in [`js/growthbook_overrides.js`](js/growthbook_overrides.js) and [`docs/claude-desktop-extra.jsonc`](docs/claude-desktop-extra.jsonc)), **Extra → Deployment** schema (`261` `flatKey`s in [`js/extra_settings_main.js`](js/extra_settings_main.js)), `baseline/*` audits, and strict predicate/refusal census baselines.
+- Retired [`fix_quick_entry_ready_wayland.nim`](patches/linux/fix_quick_entry_ready_wayland.nim) (`38` Linux / `12` core / `30` community = `80` total patches): upstream v18.57950.2 now natively waits on `did-finish-load` on Ozone Wayland instead of `ready-to-show` (verified in headless `sway`).
+
+## 2026-12-09
+
+### Code session instructions (thanks @VitzS7, #371)
+
+- Added [`add_feature_code_session_instructions.nim`](patches/community/add_feature_code_session_instructions.nim) (`79 -> 80` patches): a **Code session instructions** editor in Settings -> Extra -> Community Features -> Code. Its text is added to the system prompt of every new Code session, after Anthropic's prompt and the app's own additions and before organization instructions, through the same session option upstream uses for those. Empty by default (= upstream); the `.jsonc` key `codeSessionInstructions` locks it. Side chats do not get it. Idea from [tweakcc](https://github.com/Piebald-AI/tweakcc)'s system prompt customization. Guide: [docs/code-session-instructions.md](docs/code-session-instructions.md).
+
+## 2026-12-08
+
+### Consistent `pkgrel` in AppImage and tarball release filenames (#370)
+
+- AppImage releases (`Claude_Desktop-<version>-<pkgrel>-{x86_64,aarch64}.AppImage`, their `.zsync` files, and `X-AppImage-Version`) and pre-patched tarballs (`claude-desktop-<version>-<pkgrel>-linux{,-aarch64}.tar.gz`) now always include `-${PKGREL}` (including `-1`), matching `.deb`, `.rpm`, and `.pkg.tar.zst` assets. Updated CI packaging/release jobs, [`packaging/nix/package.nix`](packaging/nix/package.nix), [`site/index.html`](site/index.html), and `README.md` auto-update rules.
+
+### Per-profile tray identity (#369)
+
+- Added [`fix_profile_tray_identity.nim`](patches/core/fix_profile_tray_identity.nim) (`78 -> 79` patches, Linux-only): named profiles now show `Claude (<profile>)` in the system tray tooltip (SNI and XEmbed hover) and as a disabled header item at the top of the tray context menu (covering click-to-menu hosts such as GNOME AppIndicator). The default profile is unchanged, and the SNI `Id` stays `Claude_status_icon_1` so OS keyring (`safeStorage`) decryption is preserved.
+
+### About dialog & Help menu: Claude Desktop Extra identity (#366)
+
+- Added [`add_feature_about_extra.nim`](patches/core/add_feature_about_extra.nim) (`77 -> 78` patches, Linux-only): **Help → About Claude** now shows a **Claude Desktop Extra** rainbow-accented card below **Get support** with the installed release tag and package format (`cdb-release.json`, click-to-copy) plus **GitHub** and **Website** links, and the **Help** menu includes a **Claude Desktop Extra** entry directly below **About Claude**.
+- Follow-up (#366): removed the redundant **Help → Claude Desktop Extra** menu item; the identity card stays in **Help → About Claude**.
+
+### Community themes: ark-hangar, neon-rain and ink-seal (thanks @TT1nKer, #367)
+
+- Prebundled three dual light/dark community themes into **Settings -> Extra -> Themes** and the <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> Theme Picker (bringing the built-in catalog to `141` palettes and `50` backdrops), alongside their standalone configs under [`themes/`](themes/): `ark-hangar` in **Gaming** ([`js/gaming_themes.json`](js/gaming_themes.json), [`js/backdrop_scenes.js`](js/backdrop_scenes.js); see [`themes/ark-hangar/NOTICE.md`](themes/ark-hangar/NOTICE.md)), `neon-rain` in **Scenes** ([`js/scene_themes.json`](js/scene_themes.json), [`js/backdrop_scenes.js`](js/backdrop_scenes.js)), and `ink-seal` in **Common** ([`patches/core/add_feature_custom_themes.nim`](patches/core/add_feature_custom_themes.nim)).
+- Deduplicated `ark-hangar`'s embedded backdrop image from four inline copies down to one (~1.3 MB -> ~330 KB, works offline and under CSP in both 1P and 3P modes), removed `neon-rain`'s duplicate `darkSvg`, and gave `ark-hangar`'s scrollbar rules `!important` so they win over the theme engine's defaults.
+
+## 2026-12-05
+
+### Upstream v18.35363.2 compatibility update
+
+- Updated patches and baselines for **Claude Desktop v18.35363.2** (Electron 45.6.1, Claude Code CLI 2.1.335, Agent SDK 0.3.335).
+- **Upstreamed Linux `ion-dist` org-plugins path & platform ternary:** Anthropic now ships `linux:"/etc/claude-desktop/org-plugins"` and the `linux` mount-path branch in `ion-dist.asar`. Retired [`fix_ion_dist_linux.nim`](patches/linux/fix_ion_dist_linux.nim) (`78 -> 77` patches).
+- **Main-webview `clean-exit` recovery upstreamed:** upstream now recovers unexpected `clean-exit` renderer exits (`NNa(e)` and `clean-exit` grace in `render-process-gone`). Retired sub-patches A & B from [`fix_renderer_clean_exit_reload.nim`](patches/linux/fix_renderer_clean_exit_reload.nim) (issue #287), keeping sub-patch D's unresponsive-watchdog `SIGKILL` escalation on Linux (issue #299).
+- **Patch & test re-fits:** updated [`fix_computer_use_linux.nim`](patches/linux/fix_computer_use_linux.nim) (`13g` screenshot suffix text, `cu_glow` `show()` destructuring, `15b` tools/list cache key), [`fix_quick_entry_cli_toggle.nim`](patches/core/fix_quick_entry_cli_toggle.nim) (string telemetry argument), and [`add_feature_session_start_always_allow.nim`](patches/community/add_feature_session_start_always_allow.nim) (`startGates` condition), plus the Computer Use `linux` test harnesses and strict predicate/refusal census baselines.
+- Refreshed the GrowthBook flag catalog (`1,555` store-consulted flags, numerically sorted in [`js/growthbook_overrides.js`](js/growthbook_overrides.js) and [`docs/claude-desktop-extra.jsonc`](docs/claude-desktop-extra.jsonc)), **Extra → Deployment** schema (`248` `flatKey`s in [`js/extra_settings_main.js`](js/extra_settings_main.js)), `baseline/*` audits, and `docs/patches.md` / `site/index.html` (`77` patches).
+
+## 2026-12-04
+
+### Custom themes & Transparent window: clear hub chat scroll canvas
+
+- Live `claude.ai` conversation pages now render the scroll canvas as `[data-claude-chat-column]` / `[data-autoscroll-container]` with an un-gated `background: var(--ground) local` rule, alongside masked `in-data-cds-dock-masked:bg-ground` dock wrappers and `.dframe-content-inner::before`'s 1 px top divider strip. Cleared those surfaces under `[data-engine-backdrop-on]` in [`add_feature_custom_themes.nim`](patches/core/add_feature_custom_themes.nim) and in [`js/window_transparency.js`](js/window_transparency.js) so custom-theme animated backdrops and **Transparent window** show through the right canvas again.
+
+## 2026-12-03
+
+### Upstream v18.19841.1 compatibility update
+
+- Updated patches and baselines for **Claude Desktop v18.19841.1** (Electron 45.4.1, Claude Code CLI 2.1.334, Agent SDK 0.3.334).
+- **Artifact Apps (`artifactApps`) upstreamed on Linux:** upstream now ships native Linux Artifact Apps (`.vite/build/artifactAppWindow.js`, behind GrowthBook `2701212339` & `3427845534` and non-Snap/Flatpak/AppImage checks). Retired [`fix_artifact_apps_pre_linux.nim`](patches/linux/fix_artifact_apps_pre_linux.nim), `js/artifact_apps_linux.js`, and `js/artifact_app_window_preload.js`, and trimmed [`fix_artifact_apps_linux.nim`](patches/linux/fix_artifact_apps_linux.nim) to the 3 Linux packaging hooks (allowing Snap/Flatpak/AppImage installs, wrapping `--artifact-app=` icon/name overrides with `desktopName`, and aligning `.desktop` `Exec=`/`StartupWMClass` with the `claude` binary name). **Upgrade note:** upstream generates `.desktop` entries as `ArtifactApp_<id>.desktop` (previously `artifact-<id>.desktop` from our Linux runtime); any previously installed artifact `.desktop` shortcuts may need a reinstall from the app.
+- **Computer Use Teach Mode removed upstream:** dropped the 11 retired Teach Mode sub-patches from [`fix_computer_use_linux.nim`](patches/linux/fix_computer_use_linux.nim) (`70 -> 59`) and retired `test-cu-teach-gate.mjs`.
+- **Quick Entry position shadowing fix:** updated [`fix_quick_entry_position.nim`](patches/linux/fix_quick_entry_position.nim) to fall back to the cursor-display helper when upstream's `else`-block local shadows the outer position variable (preventing `NaN` in `setBounds` on `--toggle`).
+- **Jira tracker see-through & sidebar highlight fix:** made the Jira `WebContentsView` alpha-capable (`setBackgroundColor("#00000000")`), hid `.dframe-content-inner` behind the open tracker via `data-cdb-jira-open`, forwarded `seeThrough` theme state so custom-theme animated backdrops and window transparency render seamlessly through the Jira page, and fixed the Jira sidebar row active highlight (`data-selected="focused"` / `--df-selected`) while suppressing stale highlights on other sidebar rows.
+- **Bundle split & native KWallet:** upstream moved all 245 managed-config Zod `flatKey:` schemas into `.vite/build/managedConfigSchemas.js` — split out [`add_feature_allow_non_anthropic_models_schemas.nim`](patches/community/add_feature_allow_non_anthropic_models_schemas.nim) to keep **Allow non-Anthropic models** working on those schemas — and moved KWallet cookie decryption into `@ant/claude-native` (`kwalletReadPassword`), dropping `/usr/bin/kwallet-query` from [`fix_host_tool_paths_linux.nim`](patches/linux/fix_host_tool_paths_linux.nim). Updated `apply_patches.py`, `validate-patches.sh`, and `check-predicate-consumers.py` for rolldown-split `*-worker/` directories and direct `exports.<K>=<local>` chunk exports.
+- Refreshed the GrowthBook flag catalog (`1,426` store-consulted flags; `js/growthbook_overrides.js`, `docs/claude-desktop-extra.jsonc`), **Extra → Deployment** schema (`245` `flatKey`s in `js/extra_settings_main.js`), `baseline/*` audits, and `docs/patches.md` / `site/index.html` (`78` patches).
+
+### Panel tabs: upstream's own tabbed side panel (thanks @dels07, #364)
+
+- **Panel tabs** now switches the Code tab's side panel to Anthropic's own tabbed mode (the tab row, **+** menu and empty-panel launcher of the macOS app), which v18.19841.1 ships on Linux behind a server gate. [`js/panel_tabs_upstream.js`](js/panel_tabs_upstream.js) sets `sidePanelTabbed` / `sidePanelServed` on each session's side-pane store instead of drawing our own bar. Turning the switch off takes effect after a window reload.
+- Custom themes now paint the side panel: [`add_feature_custom_themes.nim`](patches/core/add_feature_custom_themes.nim) overrides a code theme's pane ground (`--code-theme-*-bg`) with the theme background, and the strip end under the panel toggle matches the tab row.
+
+## 2026-11-25
+
+### Jira tracker: Code-tab sidebar scoping & "Edit sidebar" / "More" integration
+
+- Scoped the injected **Jira** sidebar row in [`js/jira_tracker_web_page.js`](js/jira_tracker_web_page.js) to the **Code** tab only (detected via the sidebar's `frameMode` React fiber prop, `aside[data-code-list]`, or `/epitaxy` / `/code` routes), so it no longer appears on the Chat or Cowork tabs; **Ctrl+Shift+J** continues to open Jira from any tab.
+- Integrated **Jira** into upstream's **Edit sidebar** dialog on the Code tab (checkbox state persisted per profile as `sidebarPinned` in `cdb-jira-state.json` via `cdb-jira:sidebar-read` / `cdb-jira:sidebar-set` in [`js/jira_tracker_main.js`](js/jira_tracker_main.js) and [`js/extra_settings_bridge.js`](js/extra_settings_bridge.js)). Unchecking **Jira** hides it from the main sidebar and adds it to the **More** flyout menu instead.
+- Added fallback sidebar row anchors (`Customize`, `On-call`, `Meetings`, before `More`, `Search`, `New`) so unchecking both `Scheduled` and `Artifacts` in **Edit sidebar** keeps the **Jira** row visible.
+
+### Artifact Apps ("Install as app" Beta) on Linux
+
+- Enabled upstream's **Install as app** (`artifactApps`) feature for artifacts on Linux across all three permission tiers (**Default**, **App Permissions**, and **Full Computer Access**: GrowthBook flags `2701212339`, `3983690295`, `3574866070`) via [`fix_artifact_apps_linux.nim`](patches/linux/fix_artifact_apps_linux.nim) and [`fix_artifact_apps_pre_linux.nim`](patches/linux/fix_artifact_apps_pre_linux.nim).
+- Added the missing [`artifactAppWindow.js`](js/artifact_app_window_preload.js) preload and Linux runtime ([`js/artifact_apps_linux.js`](js/artifact_apps_linux.js)): installs XDG `.desktop` entries under `~/.local/share/applications/` and hicolor PNG icons (`256×256` / `512×512`), isolates entries and `--profile=` arguments per profile (`CLAUDE_PROFILE`), swaps `CHROME_DESKTOP` / `app.setDesktopName` strictly around standalone window construction so compositors and panels group installed apps cleanly while preserving `com.anthropic.Claude` portal identity, routes `--artifact-app=<id>` cold-start and second-instance launches, and maps uninstall, "Show in File Manager", icon updates, badge counts and tray keep-alive to Linux.
+- Updated `scripts/check-refusal-strings.py` and `baseline/refusal-strings.json` to catch `"on macOS/Windows only"` wording, and corrected the `2701212339` / `3983690295` / `3574866070` descriptions in `docs/claude-desktop-extra.jsonc` / `js/growthbook_overrides.js`.
+
+## 2026-11-23
+
+### Custom Shortcuts: Send queued message now (`send-now`)
+
+- Added **Send queued message now** (`sendNow`, CLI slug `send-now`) to **Settings → Extra → Custom Shortcuts** (`js/custom_shortcuts_main.js`, `js/custom_shortcuts_page.js`, `scripts/claude-desktop-launcher.sh`, [guide](docs/custom-shortcuts.md)). Upstream disables the `Send now` keyboard chord in Code and Chat sessions; binding a key (e.g. `Alt+Enter`) or running `claude-desktop --trigger-shortcut send-now` clicks the newest visible enabled `Send now` / `Send N now` button (`button[data-testid="awaiting-turn-send-now"]`, with fiber and label fallbacks) without stealing focus from the composer.
+
+### Custom Shortcuts: Read aloud latest reply works in Code-tab sessions (#359)
+
+- The **Read aloud latest reply** shortcut now works in Code-tab sessions, not only in Chat. There the newest reply's action bar sits below the transcript, after any card (an Auto-fix offer, an approval or a question card), and has its own Read Aloud button; the shortcut finds that button, ties it to the newest reply, and a second press pauses it. Chat behaviour is unchanged ([guide](docs/custom-shortcuts.md)).
+
+### Settings modal search includes Extra pages and items
+
+- Upstream's Settings search box (`SettingsNavSearch`) now also indexes and displays matching **Extra** sections and items — Themes, Community Features, Cowork (Linux), Custom Models (providers and models), Custom Shortcuts, Anthropic Features, and Deployment keys — jumping directly to and highlighting the selected row (`js/extra_settings_page.js`, `js/extra_settings_page.css`).
+
+### GTA VI theme redrawn
+
+- The palette follows the VI logo's indigo, magenta, coral and orange sunset gradient: a plum night with cream text and a coral-pink accent in dark mode, a golden-hour peach and blush with a magenta accent in light mode. The pink, cyan and gold neon look is gone.
+- The spinner is the block VI with a violet rim, a cream keyline and the sunset gradient in six bands; the second flip frame adds a diagonal gleam, like light across a sticker.
+- Backdrop scenes redrawn: dark has a striped sunset sun at the horizon, a lit skyline, palms and a water reflection; light has a golden-hour sky, lilac palms and pastel hotels.
+
+## 2026-11-22
+
+### Transparent window: question cards, the session rail and page headers see-through again on 6.28899
+
+- Claude Desktop 6.28899 brought back three dark layers under **Transparent window**: the Code transcript's card slot now paints its backing on `::before` (`before:bg-[var(--epitaxy-transcript-surface,...)]`), the docked session rail (Environment / Context pane) is a `[data-session-rail-flat].pane-ground.bg-surface-2` instead of `.cds-pane-ground`, and Customize wraps its header ground in `[data-cds=Page]`. The `::before` backing and the docked rail now go clear (a floating rail stays solid), and every page header ground inside the frame is hidden except in dialogs (`js/window_transparency.js`).
+
+## 2026-11-21
+
+### Computer Use: Settings shows why it is off or busy
+
+- Settings -> Extra -> Cowork (Linux) -> **Computer Use** now opens with a note whenever a policy keeps Computer Use off on this computer, one entry per policy with who set it and what you can do: your organization's compliance (HIPAA) settings, `computerUseEnabled: false` in the device management settings (or settings that could not be read at start), and an organization's allowed-apps list (present or unreadable; the listed app ids are shown). The allowed-apps entry says what applies to your session: off on Wayland as in Anthropic's build, off on X11 because this build cannot enforce the list per app yet (stricter than Anthropic's build, which does). No policy, no note; **Re-check** updates it ([guide](docs/computer-use.md#when-computer-use-is-off-or-does-not-work)).
+- Two more rows under **This desktop**, shown only when they apply: **In use by a session** (another session holds Computer Use, with how to free it) and **Sessions over SSH** (sessions whose Claude Code runs on another computer over SSH cannot use this computer while Anthropic's rule for that is on).
+- The policy state is also logged once per change in `claude-patches.log` (`[ExtraSettings] cu-status: policy ...`, states and the list's size only).
+- The flag catalog (`docs/claude-desktop-extra.jsonc`) described the organization's allowed-apps list flag `947159281` as an iOS simulator gate; uncommenting it as written turned Computer Use off. It and the denied-apps list flag `259215703` now say what they are and that they are not meant to be overridden.
+
+### Upstream v6.28899.2 (major bump from v5.11492.5; Electron 45.2.1 -> 45.3.3)
+
+Upstream's release notes: [claude.com/docs/cowork/changelog](https://claude.com/docs/cowork/changelog) (v6.6395.0, v6.6395.1 and v6.28899.2 are covered by this entry; Claude Code 2.1.328, agent SDK 0.3.328).
+
+- **22 of 76 patches re-fitted, none removed.** The re-minify (604 -> 696 chunks) reshaped the main-window factory (options are now split between the call site and a builder function), the tray icon selector, the app `ready` handler, the feature-flag merger and store setter, the Code session env copy, the file index and the Setup SPA's chunk layout. No patch was absorbed by upstream.
+- **Focus-follows-mouse (`fix_focus_follows_mouse_raise.nim`)**: upstream now routes every window focus handler through one helper that skips inactive windows and already-focused views. The patch keeps what upstream still lacks: no window activation (raise) when an active window refocuses its view, and none from the startup prefocus. Pop-outs of the main view are covered by the same helper.
+- **Tray-less desktops (`fix_tray_less_desktops.nim`)**: the shown-instead-of-hidden startup respects upstream's new hidden launch mode for artifact apps (inactive in this build).
+- **Computer Use (`fix_computer_use_linux.nim`)**: 14 sub-patches re-fitted (70/70 apply). New upstream policy: when the server sends an organization's allowed-apps list, upstream enforces it per app on X11 and switches Computer Use off on Wayland. This build switches Computer Use off on every Linux session while such a list is present (our tool-call path does not enforce the list per app); without a list nothing changes. Upstream's new per-call refusal for sessions whose Claude Code runs on an SSH host applies on Linux too, and the whole-screen grant of cloud sessions honors the new remote-desktop hold.
+- **Custom models (`add_feature_custom_models.nim`)**: upstream now removes `BUN_*` variables from the environment it builds for Claude Code. The filter runs before our injection, so the preload still loads ([baseline/CUSTOM_MODELS_ANCHORS.md](baseline/CUSTOM_MODELS_ANCHORS.md) tracks it).
+- **Files quick open (`add_feature_files_quick_open_worker.nim`)**: rewritten for upstream's new file-index table (the ready count became private); space-separated pieces match as before.
+- **Auto-archive delay UI in 3P (`add_feature_auto_archive_grace_ion.nim`)**: rewritten for the Setup SPA's new chunk layout (the PR row moved into its own chunk).
+- **Settings -> Extra -> Deployment**: 20 new managed-settings keys (237 total), among them `autoModeRules`, `sshHostSandboxUnavailable`, `codeDefaultPermissionMode`, `isArtifactAppsEnabled` and `workAcrossAppsEnabled`.
+- **Feature-flag catalog** (`docs/claude-desktop-extra.jsonc`): 879 -> 1150 flags (+290, -19).
+- **New upstream entry point**: `package.json` now starts `launcher.js` (a V8 compile-cache loader; our build drops the cache, so it falls through to a plain load), and `index.pre.js` can hand startup to the new `earlyShell.js`, which loads the main bundle only after `ready`. The early shell opts out when the app is started with arguments or on a Wayland session, so it never runs in our packages (the launcher always passes at least one Chromium switch).
+- **Upstream on Linux, unchanged by us**: the Android emulator pane works on x64 (arm64 gets Android Studio's manual steps); custom keyboard shortcuts for the app's own actions are rolling out for 1P accounts and do not include Voice mode, New voice chat or Read aloud, so Custom Shortcuts stays; "Install as App" for artifacts, sign-in requests in the built-in browser and the typing hold in browser previews are off in the Linux build; upstream captures cover pictures for Design and Slides cards only under XWayland and X11, not on native Wayland.
+- Census baselines refreshed (`baseline/predicate-consumers.json`: Computer Use definition shape re-pinned, 6 new reviewed entries, 3 re-keyed; `baseline/refusal-strings.json`: 24 new strings pinned, 10 stale pins dropped), platform-gate baseline re-audited (no new gate that excludes Linux).
+
+## 2026-11-19
+
+### Transparent window: no dark boxes behind question cards, page headers and side panes; Code transcript fades at the input (thanks @sidlikesgrapess, #353)
+
+- With **Transparent window** on, remaining opaque or second-layer surfaces stayed dark over the frame: the Code transcript's sticky `[data-transcript-cards]` slot behind question and permission cards (`bg-[var(--epitaxy-transcript-surface,...)]` and `dock:bg-surface-1`), the header ground of pages without a `[data-cds=Page]` wrapper (Customize, Artifacts, Scheduled), and docked side panes such as Background tasks (`.tiles-slot` -> `[data-cds=Panel]`). They now go clear inside the frame (the header ground is hidden), while menus, popovers, overlay panes and panels inside assistant messages stay solid.
+- The Code transcript scrollport (`[data-epitaxy-transcript-region] [data-autoscroll-container]`) fades out over its last 32px above `--epitaxy-docked-column-height` instead of meeting the input with a hard edge or showing behind the model and mode row, while keeping sticky prompt pills, the scrollbar strip and in-flow question or permission cards un-faded (`js/window_transparency.js`).
+
+## 2026-11-18
+
+### Custom Shortcuts for Voice mode, New voice chat, and Read Aloud (#350, #352)
+- Added **Settings -> Extra -> Custom Shortcuts** (between **Models** and **Anthropic**) plus an opt-in **Custom shortcuts** switch in **Community Features** (off and unbound by default; upstream **Desktop app** shortcuts stay untouched), backed by [`patches/community/add_feature_custom_shortcuts.nim`](patches/community/add_feature_custom_shortcuts.nim), [`js/custom_shortcuts_main.js`](js/custom_shortcuts_main.js), and [`js/custom_shortcuts_page.js`](js/custom_shortcuts_page.js) ([guide](docs/custom-shortcuts.md)).
+- Supports **Voice mode in current chat** (`voice-mode`), **New voice chat** (`new-voice-chat`), and **Read aloud latest reply** (`read-aloud`) with click-to-record shortcut pills (`[data-keyboard-shortcut-input]`), reserved/conflict/`AltGr` checks, layout-aware X11/Wayland `before-input-event` matching (QWERTZ, non-Latin `Key*` fallback), optional `In-app`/`Global` scope (`electron.globalShortcut` + `org.freedesktop.portal.GlobalShortcuts` probe), and fast `claude-desktop --trigger-shortcut <action>` Unix-socket dispatch (`patches/core/fix_quick_entry_cli_toggle.nim`, `scripts/claude-desktop-launcher.sh`) for compositors without portal support (`sway`, `Hyprland`, `niri`, `river`).
+
+### Transparent window: no darker box round the message input (thanks @sidlikesgrapess, #349)
+
+- With **Transparent window** on, Chat's sticky input container, `ChatComposerDock` slot/card/stack wrappers and notice backings, the square `ChatComposer` shell and chin, and the transcript's bottom fade strips (and in the Code tab the composer column, docked column backing and relative-color fade edge) painted an extra alpha layer or dark gradient over `.dframe-root` once a conversation had messages. They now go clear inside the frame while the rounded input field, notice and approval cards, and the opt-in **Frosted message input** switch keep their ground (`js/window_transparency.js`).
+
+## 2026-11-17
+
+### Custom themes: remove the Lollipop show section
+- Removed `js/lollipop_themes.json`, the 12 object-show and kids themes/scenes (`bfdi`, `bfdi-lollipop-pin`, `bfdia`, `idfb`, `bfb`, `tpot`, `bfdie`, `ii`..`ii4`, `numberblocks`) and the `Lollipop` picker/Settings section (`138` bundled palettes and `48` animated SVG backdrops remain).
+
+## 2026-11-16
+
+### Custom models: per-conversation session header and OpenCode presets (#346)
+- **Per-conversation session header (`sessionHeader`)**: Added an optional **Session header** setting per provider in **Settings → Extra → Models** and `claude-desktop-extra.jsonc` (`<= 100` chars, reserved auth/framing/prototype keys refused, overridable to empty) plus stable per-conversation UUID forwarding in the preload (`X-Claude-Code-Session-Id` header → `metadata.user_id` session UUID / legacy suffix → lazy per-process UUID) and fresh probe UUIDs on Settings `test` / `detect` requests.
+- **OpenCode Go & OpenCode Console (Zen) presets**: Added `opencode` (`https://opencode.ai/inference/anthropic`) and `opencode-go` (`https://opencode.ai/inference/go/anthropic`) presets prefilling `sessionHeader: "x-opencode-session"`, `userAgent: "claude-desktop-extra/1.0"`, and `stripBillingHeader: true`, and taught `/v1/models` parsing to map `limit.context`, `modalities.input`, and `capabilities.reasoning` (`supported: false` / `false`).
+
+### Linux distro themes & Lollipop section (#345)
+
+- **15 minimal Linux distribution themes (`js/linux_themes.json`, new `Linux` section):** adds `arch-linux`, `cachyos`, `ubuntu`, `linux-mint`, `fedora`, `debian`, `nixos`, `opensuse`, `pop-os`, `manjaro`, `endeavouros`, `kali-linux`, `gentoo`, `zorin-os` and `linux-from-scratch` as dual light/dark palettes (`150` bundled palettes and `60` animated SVG backdrops total) with official distro logo SVG spinners and quiet, geometric architectural backdrops (`LINUX_SCENES` in `js/backdrop_scenes.js`), placed right after **Your themes** in <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> and Settings -> Extra -> Themes.
+- **New `Lollipop` section at the end of the picker & Settings (`js/lollipop_themes.json`, `LOLLIPOP_SCENES`):** moves object-show and kids themes out of Gaming (reverting **Gaming & Shows** back to **Gaming** / **Gaming Scenes**) into a dedicated **Lollipop** section (`category: "lollipop"`, also matching legacy `"shows"` / `"kids"`) placed after **Common**.
+- **12 animated Lollipop themes:** `bfdi` now delivers Season 1 **Battle for Dream Island** (Firey & Leafy flip spinner, sunlit/starry Goiky meadows & Announcer), while the original Lollipop & Pin theme moves to `bfdi-lollipop-pin` (**BFDI Lollipop and Pin**), joined by `bfdia`, `idfb`, `bfb`, `tpot`, `bfdie`, `ii`, `ii2`, `iii`, `ii4` and `numberblocks` — each with dual light/dark palettes, a two-frame `flip` spinner and animated dual-mode SVG flanks (`js/theme_picker_page.html`, `js/extra_settings_page.js`, `patches/core/add_feature_custom_themes.nim`).
+
+### GitHub alert callouts in the chat (thanks @MatejZeman02, #344)
+
+- A blockquote that opens with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` renders as a coloured callout with an accent bar and a label instead of the literal marker, in every 1P (`claude.ai` / `claude.com`) and 3P (`app://localhost`) chat page (`js/github_alerts_page.js`, inserted by `patches/community/add_feature_github_alerts.nim`; closes #343). Adjacent merged quotes are split into per-alert runs, continuation blocks (`ul`, `ol`, `pre`, nested quotes) keep the accent bar, editable/native nodes (`.ProseMirror`, `.epitaxy-document-prose`, `blockquote[data-alert]`, `[data-reply-quote-block]`) and inline `<code>` stay untouched, and switching the feature off restores the literal markers in place.
+- Settings -> Extra -> Community Features has **GitHub alert callouts** (off by default, applies live) and **Alert icons** (off by default). The `.jsonc` keys `githubAlerts` / `githubAlertIcons` lock them.
+
+### Custom models: adaptive thinking for Claude 4.6+, Fable 5.x and Mythos 5.x behind a compatible endpoint (thanks @aliveoutside, #342)
+
+- Adaptive Claude models (Opus/Sonnet 4.6+, Haiku 5+, Fable 5.x and Mythos, bare or gateway-prefixed/dotted like `anthropic/claude-fable-5-2` or `anthropic/claude-opus-5.5`) served through an Anthropic-compatible endpoint now receive `thinking: {type: "adaptive"}` and unmapped effort (`low..max`, capping `xhigh -> max` on 4.6 / Mythos preview unless the provider configures its own `effort` list or `effortMap`) instead of `budget_tokens`, while light requests without thinking keep both omitted (`js/custom_models_preload.js`).
+- On the always-thinking models that reject `{type: "disabled"}` (Fable 5.x, Mythos 5+, Haiku 5+, Opus/Sonnet 5.5+), mode Off omits `thinking` and keeps effort (`thinking: false` omits both); on 4.6..5.0 models it sends `{type: "disabled"}` without `output_config`. Settings -> Extra -> Models **detect** (`cdb-cm:effort-probe`) probes adaptive Claude models with `{type: "adaptive"}` (`js/custom_models_main.js`), and `claude-mythos-*` joins `ANTHROPIC_FAMILY_RE` so custom aliases never shadow subscription Mythos sessions.
+
 ## 2026-11-15
+
+### Cloud Cowork device key: explain `row_pk_no_row` and `row_pk_directory` when TPM is accessible (#341)
+
+- Settings -> Extra -> Cowork (Linux), `claude-desktop --diagnose` and the Computer Use docs now explain that `claude.ai` registers a newly created TPM device key only when the **Cowork** tab (or Connected devices on `claude.ai`) loads (`row_pk_no_row` while still on Chat), and distinguish transient network/TLS lookup failures (`row_pk_directory`) from unaccessible TPM state (`js/extra_settings_main.js`, `scripts/claude-desktop-launcher.sh`, `docs/computer-use.md`, `docs/troubleshooting.md`).
+
+### Transparent window: clear sub-2x sidebar and transcript scroll-layer backings (#340)
+
+- Clears the opaque `local` scroll-layer backgrounds (`[data-own-scroll-layers]` on `.dframe-nav-scroll`, `.own-scroll-layer`, `.own-scroll-layer-in-host` and `.epitaxy-own-scroll-layer`) that `claude.ai` paints on `< 2x` displays when no frosted-glass backdrop is active, keeping the sidebar and conversation panes see-through while dialogs, menus, popovers, elevated cards and collapsed-sidebar peek popovers stay solid (`js/window_transparency.js`).
+- Maps `--df-web-sidebar-bg` and `--cds-fizzy-lake-color-sidebar` onto `--bg-200` (`--bg-300` under `[data-darker]`) so custom themes without an animated backdrop keep their sidebar palette inside `.dframe-nav-scroll` when **Transparent window** is off (`patches/core/add_feature_custom_themes.nim`).
+
+### Message input appearance: opt-in frosted Chat composer switches (thanks @Reymarch995, #339)
+
+- New **Frosted message input** (`transparentChatComposer`) and **Frost only the input field** (`frostedReplyField`) switches under Settings -> Extra -> Themes -> Message input appearance and Settings -> Extra -> Community Features -> App and window (both off by default, live-applied across active themes or stock, locked when set in `claude-desktop-extra.jsonc`).
+- **Frosted message input** replaces Chat's opaque footer/side backings with a translucent, blurred outer composer panel matching the input field's native corner radius while keeping approval cards, borders and editor controls intact; **Frost only the input field** keeps the outer wrapper clear and confines frost to the inner rounded field.
+
+### Animated backdrops: clear Chat input backing and glass bounds (thanks @Reymarch995, #338)
+
+- Clears Chat's opaque bottom/side backing strips, pseudo-element shadows and outer square composer blur while an animated backdrop is active (`data-engine-backdrop-on`), keeping the frosted-glass surface on the rounded input field and restoring the original solid backing when backdrops are turned off (#337).
 
 ### Custom themes: live animated SVG backdrops, frosted glass, GTA I-VI series and 20 scene themes (#336)
 
 - **Animated SVG backdrops and frosted-glass panels across Chat, Cowork and Code:** brings the animated SVG backdrop and frosted-glass surface engine from Anthropic's [Claude Code interface mods](https://code.claude.com/docs/en/plugins/mods/interface#put-a-backdrop-behind-the-conversation) (`data-engine-backdrop`, `data-engine-glass`, `--engine-glass-*`) to the entire desktop app - Chat, Cowork, Code and pop-out windows - with no plugin required (`js/backdrop_scenes.js`, `js/backdrop_injector.js`). Animations pause automatically when the window is hidden or `prefers-reduced-motion` is active.
-- **6 new GTA themes (`gta-i` through `gta-vi`) + reworked Gaming backdrops:** adds `gta-i`, `gta-ii`, `gta-iii`, `gta-iv`, `gta-v` and `gta-vi` (Vice City pink-cyan neon) to the **Gaming** section, each with dual light/dark palettes, custom SVG spinners and bespoke dual-mode animated SVG scenes. Existing gaming themes (`mario`, `playstation`, `gameboy`, `final-fantasy`, `zelda`, `warcraft`, `dragonball`) now also carry their own dual-mode animated SVG backdrops (`js/gaming_themes.json`).
-- **20 new Animated Scene themes (`js/scene_themes.json`):** bundles all 20 scenes from Anthropic's `theme-examples` (`honu-lagoon`, `snow-pines`, `aurora`, `campfire`, `neon-rain`, `sakura-drift`, `zen-sand`, `halftone-dawn`, `paper-garden`, `paper-garden-kraft`, `braille-stars`, `teletext-clouds`, `tide-pool`, `contour-dunes`, `night-reef`, `vinyl-groove`, `stained-glass`, `kaleidoscope`, `ascii-aquarium`, `festival-lanterns`) as full dual light/dark themes with matching spinners, and pairs all built-in and 84 community themes with fitting default scenes (123 bundled themes and 33 backdrop scenes in total).
+- **6 new GTA themes (`gta-i` through `gta-vi`) + authentic Gaming & Shows HUDs & backdrops:** adds `gta-i`, `gta-ii`, `gta-iii`, `gta-iv`, `gta-v` and `gta-vi` (Vice City pink-cyan neon) to the **Gaming & Shows** section with dual light/dark palettes, custom SVG spinners and official game HUDs/sprites (`js/gaming_themes.json`, `js/backdrop_scenes.js`):
+  - **GTA I:** authentic top-down 1997 city blocks with tiled sidewalks, yellow curbs, green park, navigation arrow, Yellow Motorola Pager (`GTA` LCD), top-right peaked-cap cop-head wanted bar + green pixel `$34240` cash + `x1*5` + 4 pixel hearts, and a looping blue-and-white Police Cruiser chasing a checkered yellow Taxi (plus a matching 2-frame Police Cruiser flip spinner).
+  - **GTA II-VI:** GTA II `¥`/`Z`/smiley Respect-o-Meter, cop heads, `$58420` + Z-Type/police cruiser chase; GTA III Uzi/clock/cash/6-star corner HUD + north-marked radar; GTA IV/V GPS routes, `VINEWOOD` ridge & dollar counters; GTA VI Ocean Drive hotel marquee & flamingo neon.
+  - **Classic & Fantasy Gaming:** Super Mario NES `MARIO`/`WORLD`/`TIME` pixel HUD, PlayStation 2 translucent crystal towers, Game Boy DMG-01 Tetris `SCORE`/`LEVEL`/`LINES`/`NEXT` panel, Final Fantasy royal-blue ATB menu window, Zelda ruby heart containers + magic meter + Rupee counter, Warcraft portrait unit frames + Hearthstone rune, and Bulma's Dragon Radar with HP/KI gauges.
+- **Battle for Dream Island (`bfdi`) theme & Gaming & Shows section (#334, thanks @kuznix-code):** adds `bfdi` with dual light/dark palettes (Goiky sunlit meadows & Golden Gates by day; starry purple Yoyleland, Yoyleberries & Yoyle Mountain by night), a dual-mode animated SVG backdrop featuring Lollipop (BFB) and upright Pin, and a two-frame `flip` Lollipop & Pin duo spinner (`124` bundled palettes, `34` animated backdrops). Renames the **Gaming** section/scene group to **Gaming & Shows** (`Gaming & Show Scenes`) and matches both `"gaming"` and `"shows"` when filtering or bucketing themes.
+- **20 new Animated Scene themes (`js/scene_themes.json`):** bundles all 20 scenes from Anthropic's `theme-examples` (`honu-lagoon`, `koi-mosaic`, `halftone-dawn`, `halftone-dusk`, `plotter-tide`, `plotter-tide-night`, `dither-dunes`, `dither-dunes-night`, `paper-garden`, `paper-garden-kraft`, `night-reef`, `snow-pines`, `braille-stars`, `teletext-clouds`, `vector-range`, `departure-board`, `blueprint`, `deep-water`, `aurora`, `ember`) as full dual light/dark themes, each with its own unique centered monochrome spinner, `honu-lagoon` <-> `night-reef` light/dark twin pairing, and fitting default scenes for all 84 community themes.
+- **Responsive sidebar-aware backdrops & GTA/community spinner polish:** adds viewport/sidebar layout tracking (`js/backdrop_injector.js` `.cdb-flank-l`/`.cdb-flank-r`/`.cdb-flank-lt`/`.cdb-flank-rt`, `width="3200"` full-bleed bands, window-control HUD clearance `y >= 62`, reduced center veil opacity `0.48`), eliminates SVG `transform` / CSS keyframe collisions across all gaming scenes, anchors palm/tree pivots, upgrades `gta-iii`..`gta-vi` spinners to two-frame `flip` sprites with >= 2.6:1 dark-mode rim contrast (also brightening `warcraft`/`gta-i`/`gta-ii`), and re-centers four community spinners (`hexa34c`, `vesper`, `zenbones`, `tokyo-night-moon`).
 - **Live Backdrop selector in `Ctrl+Shift+T` and Settings -> Extra -> Themes:** a new **Backdrop** bar (`activeBackdrop` in `claude-desktop-extra.jsonc`) lets you follow the active theme's scene (`""`), turn backdrops off (`"off"`) while keeping your color palette, or mix and match any of the 33 animated scenes over any theme live.
 - **Works together with Transparent window:** when both an animated backdrop and the **Transparent window** Community switch are active, `[data-engine-backdrop]` carries the window alpha (`1 - windowTransparencyLevel`, updating live with the Transparency slider) while `.dframe-root`, `.dframe-sidebar` and header grounds stay clear so alpha layers never stack (`js/window_transparency.js`).
 - **Community contributions welcome:** these animated backdrops are our first pass and we will keep polishing them over upcoming releases - feel free to build your own themes (dual light/dark palettes, animated SVG backdrops, custom SVG spinners) and open a PR!

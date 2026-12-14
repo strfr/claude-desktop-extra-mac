@@ -135,14 +135,19 @@ function splitParts(blob) {
   return { names, bodies };
 }
 function exportTarget(body, alias) {
-  const all = [...body.matchAll(new RegExp("Object\\.defineProperty\\(exports,([\"`])" + esc(alias) + "\\1,\\{enumerable:!0,get:function\\(\\)\\{return ([\\w$]+)\\}\\}\\)", "g"))];
-  return all.length === 1 ? all[0][2] : null;
+  const a = esc(alias);
+  const all = [
+    ...body.matchAll(new RegExp("Object\\.defineProperty\\(exports,([\"`])" + a + "\\1,\\{enumerable:!0,get:function\\(\\)\\{return ([\\w$]+)\\}\\}\\)", "g")),
+    ...body.matchAll(new RegExp("(?:^|[^\\w$.])exports\\." + a + "=([\\w$]+)(?=[,;\\s}]|$)", "g")),
+  ];
+  return all.length === 1 ? (all[0][2] || all[0][1]) : null;
 }
 function requiredChunk(body, ns) {
   const all = [...body.matchAll(new RegExp("(?<![\\w$.])" + esc(ns) + "=require\\(([\"'`])\\./([^\"'`]+)\\1\\)", "g"))];
   return all.length === 1 ? all[0][2] : null;
 }
-const DISPATCH_RE = /async function ([\w$]+)\(([\w$]+),[\w$]+,[\w$]+,[\w$]+\)\{let\{logger:[\w$]+,serverName:[\w$]+\}=\2,[\w$]+=[\w$]+\([\w$]+\);if\(\2\.isDisabled\(\)\)/;
+// v6.28899.2 builds the context with the adapter too: `o=wl(e,r)`.
+const DISPATCH_RE = /async function ([\w$]+)\(([\w$]+),([\w$]+),([\w$]+),[\w$]+\)\{(?:if\([\w$]+\(\3,\4\)\)\{[^{}]{0,250}\})?let\{logger:[\w$]+,serverName:[\w$]+\}=\2,[\w$]+=[\w$]+\((?:\2,)?[\w$]+\)(?:;|,([\w$]+)=[\w$]+\(\2,\3\);if\(\5\)return \5;)if\(\2\.isDisabled\(\)\)/;
 const SCREEN_REF_RE = /\{bundleId:([\w$]+)\.([\w$]+),displayName:"Screen"\}/;
 const DENIED_RE = /this\.isUserDenied=([\w$]+)\.([\w$]+)\(/;
 const SCREEN = "com.anthropic.cu.screen";
@@ -165,7 +170,11 @@ function dispatcherIn(parts) {
 }
 function loadDispatcher(disp) {
   const electronStub = { app: { getName: () => "Claude" }, BrowserWindow: { getFocusedWindow: () => null }, screen: {} };
-  const src = disp.body.replace(/\/\/# sourceMappingURL=.*$/m, "") + "\n;globalThis.__cdbT329={dispatch:" + disp.fn + "};";
+  const inner = disp.body
+    .replace(/^\(function \(exports, require, module, __filename, __dirname\) \{ /, "")
+    .replace(/\n\}\)\.apply\(this,arguments\);\s*$/, "")
+    .replace(/\/\/# sourceMappingURL=.*$/m, "");
+  const src = inner + "\n;globalThis.__cdbT329={dispatch:" + disp.fn + "};";
   const denied = (ids) => (id) => Array.isArray(ids) && ids.includes(id);
   const nsCache = new Map();
   const ns = (file) => {
@@ -173,7 +182,19 @@ function loadDispatcher(disp) {
     const known = {};
     if (file === disp.nsFile) known[disp.screenAlias] = SCREEN;
     if (requiredChunk(disp.body, disp.deniedNs) === file) known[disp.deniedAlias] = denied;
-    const p = new Proxy(known, { get(t, k) { if (k in t) return t[k]; if (typeof k === "symbol") return undefined; return () => null; } });
+    // Unknown members are callables that also answer the array methods a chunk
+    // may run at load (v6.28899.2: `new Set(t.s.flatMap(...))`).
+    const stubFn = () => { function f() { return null; } for (const [m, v] of [["flatMap", []], ["map", []], ["filter", []], ["some", false], ["includes", false], ["forEach", undefined]]) f[m] = () => v; return f; };
+    // v6.28899.2: the key tool asks the core chunk to split a chord into keys
+    // and modifiers (`function Bt(t){let n=e.K9(t);return e.R9(t)||n.length===1&&
+    // n[0]==="tab"&&e.G9(t).every(...)}`); both answer lists.
+    const chordRe = /let ([\w$]+)=([\w$]+)\.([\w$]+)\([\w$]+\);return \2\.[\w$]+\([\w$]+\)\|\|\1\.length===1&&\1\[0\]==="tab"&&\2\.([\w$]+)\([\w$]+\)\.every/;
+    const cm = chordRe.exec(disp.body);
+    if (cm && requiredChunk(disp.body, cm[2]) === file) { known[cm[3]] = () => []; known[cm[4]] = () => []; }
+    const keySetRe = /case"hold_key":return ([\w$]+)\.([\w$]+)\(/;
+    const km = keySetRe.exec(disp.body);
+    if (km && requiredChunk(disp.body, km[1]) === file) known[km[2]] = () => new Set();
+    const p = new Proxy(known, { get(t, k) { if (k in t) return t[k]; if (typeof k === "symbol") return undefined; return stubFn(); } });
     nsCache.set(file, p);
     return p;
   };
@@ -184,7 +205,7 @@ function loadDispatcher(disp) {
     throw new Error("dispatcher require " + id);
   };
   const mod = { exports: {} };
-  new Function("require", "exports", "module", src)(req, mod.exports, mod);
+  new Function("exports", "require", "module", "__filename", "__dirname", src)(mod.exports, req, mod, "dispatcher.js", ".");
   const Grants = Object.values(mod.exports).find((v) => typeof v === "function" && /kind="explicit"/.test(String(v)));
   const rank = Object.values(mod.exports).find((v) => v && typeof v === "object" && v.read === 0 && v.click === 1 && v.full === 2);
   return { dispatch: globalThis.__cdbT329.dispatch, Grants, rank };
@@ -233,10 +254,7 @@ if (bundle) {
     // Review 6: the second return must follow the helper that calls executor.screenshot().
     const r6 = run(bundle.blob.replace(/(async function [\w$]+\([\w$,]+\)\{let [\w$]+=await [\w$]+\.)screenshot(\(\{allowedBundleIds:)/, "$1capture$2"), "helper_moved.js");
     ok(r6.status !== 0 && /\[FAIL\] 5c screenshot returns are not in the handler/.test(r6.out) && !/\[PASS\]/.test(r6.out), "bundle whose screenshot() helper moved: [FAIL] 5c, no [PASS]", r6.out.split("\n").filter((l) => /5c|PASS/.test(l)).join(" | "));
-    // 5d: teach_step keeps a refused screenshot's text.
-    ok(/\[OK\] 5d teach-step: a refused screenshot \([\w$]+\) keeps its text after the step results on Linux/.test(r1.out), "5d reported [OK]");
-    const r7 = run(bundle.blob.replace(/return ([\w$]+)\.isError\?([\w$]+)\(([\w$]+)\):\{content:\[\{type:"text",text:JSON\.stringify\(\3\)\},\.\.\.\1\.content\],screenshot:\1\.screenshot\}\}/, "return $1.isError?$2($3,void 0):{content:[{type:\"text\",text:JSON.stringify($3)},...$1.content],screenshot:$1.screenshot}}"), "teach_moved.js");
-    ok(r7.status !== 0 && /\[FAIL\] 5d teach-step screenshot answer/.test(r7.out) && !/\[PASS\]/.test(r7.out), "bundle whose teach-step answer moved: [FAIL] 5d, no [PASS]", r7.out.split("\n").filter((l) => /5d|PASS/.test(l)).join(" | "));
+    // (Teach mode was removed upstream in v18.19841.1; sub-patch 5d retired.)
   }
 }
 
@@ -517,22 +535,7 @@ if (D5 && D0) {
   } catch (e) { ok(false, "note handoff scenario ran", e && e.stack); }
 }
 
-// ── [teach] teach_step keeps a refused screenshot's text (5d) ──────────────
-if (D5 && D0) {
-  console.log("\n[teach] teach_step: a refused screenshot's text follows the step results (patched); upstream drops it");
-  const nothing = (a, w) => wlReport(a, w, { 11: { shown: false, reason: "covered", coveredBy: ["foot"] } }, { regions: [] });
-  for (const [D, patched] of [[D5, true], [D0, false]]) {
-    try {
-      const rig = makeRig({ zoom: nothing });
-      await rig.ex.capabilitiesAsync(); await settle();
-      const s = cloudSession(D, rig, [G.firefox], {}, { onTeachStep: async () => ({ action: "next" }) });
-      const r = await s.call("teach_step", { explanation: "Look at the window", next_preview: "Then click", actions: [{ action: "cursor_position" }] });
-      const has = /Screenshot not taken: no window of the approved apps can be shown/.test(r.text);
-      ok(r.images === 0 && /"executed":1/.test(r.text) && has === patched, patched ? "patched: step results, then the refusal text, no image" : "pristine: the step results only (the limit 5d lifts)", show(r));
-      if (patched) console.log("      model: " + r.text);
-    } catch (e) { ok(false, "teach_step scenario ran", e && e.stack); }
-  }
-}
+// (Teach mode was removed upstream in v18.19841.1; [teach] 5d scenario retired.)
 
 // ── [K] kept[].pid and mask.children (toplevel capture, Hyprland) ──────────
 console.log("\n[K] kept[].pid and mask.children are checked against the kept windows");
