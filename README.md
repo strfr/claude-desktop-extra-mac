@@ -23,6 +23,7 @@ Everything else - Chat, Cowork, Claude Code, Browser Tools, 3P inference - is An
 | Fedora / RHEL | `curl -fsSL https://patrickjaja.github.io/claude-desktop-extra/install-rpm.sh \| sudo bash && sudo dnf install claude-desktop-extra` |
 | NixOS / Nix | `nix run github:patrickjaja/claude-desktop-extra` |
 | Any distro | [AppImage from the latest release](https://github.com/patrickjaja/claude-desktop-extra/releases/latest) |
+| macOS | `brew install --cask claude` (Anthropic's official app, see [macOS](#macos)) |
 
 x86_64 and aarch64 are supported everywhere except Nix (x86_64 only). **Cowork** has two backends: cloud Cowork needs no KVM (for desktop tools this computer needs a TPM device key), and the optional local Cowork VM needs QEMU/KVM. See [Cowork setup](#cowork-setup-needs-devkvm). Details per distro:
 
@@ -146,6 +147,29 @@ Delta updates: `appimageupdatetool Claude_Desktop-*.AppImage`. Works with AppIma
 <summary><b>From Source</b></summary>
 
 Clone the repo and run `./scripts/build-local.sh --install`. No automatic updates; pull and rebuild.
+</details>
+
+<a name="macos"></a>
+<details>
+<summary><b>macOS</b></summary>
+
+On macOS this repository does not build a package: the patches and the Extra settings target Linux only. Use Anthropic's official app, which ships the same version.
+
+Install with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask claude
+```
+
+Or download the `.dmg` from [claude.ai/download](https://claude.ai/download) and drag `Claude.app` into `/Applications`.
+
+Updates: the app updates itself (Claude menu → Check for Updates). With Homebrew you can also run:
+
+```bash
+brew upgrade --cask claude
+```
+
+If `Claude.app` was installed from the `.dmg` before, run `brew install --cask --force claude` once so Homebrew takes it over.
 </details>
 
 <a name="arm64--aarch64-raspberry-pi-5-nvidia-dgx-spark-jetson-etc"></a>
