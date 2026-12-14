@@ -1,6 +1,6 @@
 ;/*__CDB_JIRA_CLIENT__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) return;
   var GATEWAY_HOST = "api.atlassian.com";
   var SITE_RE = /^https:\/\/[a-z0-9][a-z0-9-]*\.atlassian\.net\/?$/;
   var CLOUD_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;

@@ -53,6 +53,10 @@ linux/fix_computer_use_linux: \
   ../js/cu_wl_glow.js \
   ../js/executor_linux.js
 
+community/add_feature_animation_saver: \
+  ../js/animation_saver_main.js \
+  ../js/animation_saver_page.js
+
 community/add_feature_auto_archive_grace: ../js/auto_archive_grace.js
 community/add_feature_auto_archive_grace_ion: ../js/auto_archive_grace_ui.js
 community/add_feature_auto_archive_grace_web: \

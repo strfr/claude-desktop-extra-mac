@@ -1,6 +1,6 @@
 ;/*__CDB_JIRA_PROMPT__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) return;
   var DEFAULT_TEMPLATE = [
     "Work on Jira ticket {{key}}: {{summary}}",
     "Link: {{url}}",

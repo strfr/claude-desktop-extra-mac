@@ -92,17 +92,17 @@ proc apply*(input: string): string =
   let inactive = input[heads.group(2)]
 
   let observe =
-    "if(process.platform===\"linux\")await this.__cdbGrace().wait(" & session & "," &
+    "if((process.platform===\"linux\"||process.platform===\"darwin\"))await this.__cdbGrace().wait(" & session & "," &
     state & ");return"
   let guard =
-    "if(process.platform===\"linux\"&&!" & unconfirmed & "&&(" & state &
+    "if((process.platform===\"linux\"||process.platform===\"darwin\")&&!" & unconfirmed & "&&(" & state &
     "===\"merged\"||" & state & "===\"closed\")&&await this.__cdbGrace().wait(" & session &
     "," & state & "))return;"
   let lateGate =
-    "if(process.platform===\"linux\"&&!" & inactive & "&&" & unconfirmed &
+    "if((process.platform===\"linux\"||process.platform===\"darwin\")&&!" & inactive & "&&" & unconfirmed &
     "&&await this.__cdbGrace().wait(" & session & "," & state & "))return;"
   let shortcut =
-    "if(process.platform===\"linux\"&&this.terminalVerdict(" & session & ".sessionId," &
+    "if((process.platform===\"linux\"||process.platform===\"darwin\")&&this.terminalVerdict(" & session & ".sessionId," &
     own & "," & now & ").terminal&&this.__cdbGrace().pending(" & session & "))return;"
 
   let sweepHead = re2"async sweep\(([\w$]+)=!1\)\{"
@@ -110,7 +110,7 @@ proc apply*(input: string): string =
   let kicked = input[sweeps.group(0)]
   let sweepWrapper =
     "async sweep(" & kicked &
-    "=!1){let __cdbOwn=process.platform===\"linux\"&&!this.sweeping;__cdbOwn&&this.__cdbGrace().begin();try{return await this.__cdbOriginalArchiveSweep(" &
+    "=!1){let __cdbOwn=(process.platform===\"linux\"||process.platform===\"darwin\")&&!this.sweeping;__cdbOwn&&this.__cdbGrace().begin();try{return await this.__cdbOriginalArchiveSweep(" &
     kicked &
     ")}finally{__cdbOwn&&!this.sweeping&&await this.__cdbGrace().reconcileAll()}}async __cdbOriginalArchiveSweep(" &
     kicked & "=!1){"
@@ -121,7 +121,7 @@ proc apply*(input: string): string =
     "confirmed-reopen",
   )
   let cancel =
-    "process.platform===\"linux\"&&this.__cdbGrace().cancel(" & input[reopens.group(0)] &
+    "(process.platform===\"linux\"||process.platform===\"darwin\")&&this.__cdbGrace().cancel(" & input[reopens.group(0)] &
     ".sessionId),"
 
   # What C, D, E and G sit in front of; asserted on the patched result too.

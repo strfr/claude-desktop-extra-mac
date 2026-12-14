@@ -582,8 +582,15 @@
   // them: every cdb-cu-status / cdb-cubg / cdb-cu-ax / cdb-cu-ask channel answers "Linux
   // only" on win32, so the page would hold nothing.
   var WINDOWS_NAV = { models: true };
+  // On macOS (the claude-desktop-extra-mac build, patches/darwin.txt) the
+  // platform-neutral panels are carried. Cowork and Computer Use are native in
+  // Anthropic's macOS build, and Deployment edits /etc/claude-desktop, a Linux
+  // path the macOS build never reads (it takes managed preferences instead).
+  var MAC_NAV = { themes: true, features: true, models: true, flags: true };
   if (/^Win/.test((typeof navigator !== "undefined" && navigator.platform) || "")) {
     NAV_ITEMS = NAV_ITEMS.filter(function (it) { return WINDOWS_NAV[it.kind] === true; });
+  } else if (/^Mac/.test((typeof navigator !== "undefined" && navigator.platform) || "")) {
+    NAV_ITEMS = NAV_ITEMS.filter(function (it) { return MAC_NAV[it.kind] === true; });
   }
 
   function applyAttrs(node, map) {
@@ -1350,6 +1357,29 @@
           : "Panel tabs off - the side panels are split again";
       },
       errorPrefix: "Could not change panel tabs: "
+    });
+  }
+
+  // --- power: frame-rate cap for claude.ai's infinite animations ---------------
+  // Ours, opt-in, applies live (the injected page script polls state()).
+  function renderAnimationSaverRow(panel) {
+    return renderToggleRow(panel, {
+      title: "Power-saving animations",
+      note: "While an agent works, the shimmering status text, working dots and spinners redraw the window on every screen refresh. On, they keep moving but update 12 times a second (3 when the window is in the background; set animationSaverFps in claude-desktop-extra.json to change it), which cuts the GPU and WindowServer load. Finished animations and transitions are not touched. Applies live.",
+      keywords: "battery energy power cpu gpu windowserver fps frame rate shimmer spinner animation",
+      ariaLabel: "cap claude.ai's looping animations at a low frame rate to save power",
+      read: "animationSaverRead",
+      write: "animationSaverSet",
+      lockFile: "claude-desktop-extra.jsonc",
+      isOn: function (res) { return res.enabled === true; },
+      describe: function (on) {
+        return on ? "on - looping animations at 12 fps (3 fps in the background)" : "off - animations at full frame rate";
+      },
+      writeArg: function (next) { return next; },
+      toast: function (next) {
+        return next ? "Power-saving animations on" : "Power-saving animations off - full frame rate again";
+      },
+      errorPrefix: "Could not change power-saving animations: "
     });
   }
 
@@ -4018,6 +4048,7 @@
       renderWindowTransparencyRow,
       renderTrayIconRow,
       renderThemePickerRow,
+      renderAnimationSaverRow,
       renderDevToolsRow
     ] },
     { title: "Models and 3P", sub: "Extra models and gateway options", items: [

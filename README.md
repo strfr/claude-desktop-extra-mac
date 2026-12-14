@@ -14,6 +14,8 @@
 
 Everything else - Chat, Cowork, Claude Code, Browser Tools, 3P inference - is Anthropic's own build. New upstream releases reach you automatically through your package manager. On Ubuntu 22.04+ / Debian 12+ you can also install [Anthropic's official `.deb`](https://code.claude.com/docs/en/desktop-linux) directly; this package is the same app with [Linux fixes](docs/patches.md#linux-compatibility) and the extras above.
 
+> **macOS:** this fork also builds a patched **Claude Extra.app** from the official macOS Claude.app: `./scripts/build-mac.sh --install`. What is carried, what is left out and the signing trade-offs: [docs/macos.md](docs/macos.md).
+
 ## Quick install
 
 | Distro | Command |

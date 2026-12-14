@@ -16,6 +16,8 @@ Usage: apply_patches.py <patches_dir> <app_dir>
 <app_dir> is the directory that contains app.asar.contents/, i.e. the same
 path that build-patched-tarball.sh uses as "$WORK_DIR/app".
 """
+from __future__ import annotations
+
 import os
 import re
 import shutil
@@ -33,7 +35,44 @@ PATCH_SUBDIRS = ("linux", "core", "community")
 # forgotten `git mv` changes what gets discovered, the build must fail rather
 # than quietly ship a release with a patch missing. Bump this when you add or
 # remove a patch.
-EXPECTED_PATCH_COUNT = 74
+EXPECTED_PATCH_COUNT = 75
+
+# The macOS build (scripts/build-mac.sh, CDB_PLATFORM=darwin) applies only the
+# patches listed in patches/darwin.txt, and pins that list's length here the
+# same way EXPECTED_PATCH_COUNT pins the Linux set.
+DARWIN_MANIFEST = "darwin.txt"
+EXPECTED_DARWIN_PATCH_COUNT = 28
+
+
+def target_platform() -> str:
+    """linux (default) or darwin, from CDB_PLATFORM. Patch binaries inherit it."""
+    plat = os.environ.get("CDB_PLATFORM", "linux") or "linux"
+    if plat not in ("linux", "darwin"):
+        print(f"[ERROR] CDB_PLATFORM={plat!r}: expected linux or darwin", file=sys.stderr)
+        sys.exit(1)
+    return plat
+
+
+def darwin_selection(patches_dir: Path) -> set[str]:
+    """The basenames patches/darwin.txt lists, validated against its pin."""
+    manifest = patches_dir / DARWIN_MANIFEST
+    if not manifest.is_file():
+        print(f"[ERROR] CDB_PLATFORM=darwin needs {manifest}", file=sys.stderr)
+        sys.exit(1)
+    names = []
+    for line in manifest.read_text().splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            names.append(line)
+    if len(names) != len(set(names)) or len(names) != EXPECTED_DARWIN_PATCH_COUNT:
+        print(
+            f"[ERROR] {manifest} lists {len(names)} patch(es) ({len(set(names))} unique), "
+            f"expected {EXPECTED_DARWIN_PATCH_COUNT}. Bump EXPECTED_DARWIN_PATCH_COUNT "
+            "in the commit that changes the list.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return set(names)
 
 # Byte strings that only ever appear in a bundle one of our builds already
 # patched: every injected identifier starts with `__cdb`, and
@@ -255,7 +294,20 @@ def main():
             f"{', '.join(skipped)}"
         )
 
-    if len(sources) != EXPECTED_PATCH_COUNT:
+    if len(sources) == EXPECTED_PATCH_COUNT and target_platform() == "darwin":
+        wanted = darwin_selection(patches_dir)
+        known = {p.stem for p, _, _ in sources}
+        missing = sorted(wanted - known)
+        if missing:
+            print(
+                f"[ERROR] patches/{DARWIN_MANIFEST} names unknown patch(es): "
+                f"{', '.join(missing)}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        sources = [s for s in sources if s[0].stem in wanted]
+        print(f"  darwin build: applying {len(sources)} patch(es) from patches/{DARWIN_MANIFEST}")
+    elif len(sources) != EXPECTED_PATCH_COUNT:
         print(
             f"\n[ERROR] Discovered {len(sources)} patch source(s), expected "
             f"{EXPECTED_PATCH_COUNT}.\n"

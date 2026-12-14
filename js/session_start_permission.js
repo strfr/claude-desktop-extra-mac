@@ -114,7 +114,7 @@
     // FIRST: the switch. Off means upstream's card, stored grants or not.
     var enabled = globalThis.__cdbSessionStartDialogEnabled;
     try {
-      if (process.platform !== "linux" || typeof enabled !== "function" || enabled() !== true) return;
+      if ((process.platform !== "linux" && process.platform !== "darwin") || typeof enabled !== "function" || enabled() !== true) return;
     } catch (e0) { return; }
     var store = globalThis.__cdbSessionStartPermission;
     if (!store || typeof eligible !== "function" || !ctx) return;

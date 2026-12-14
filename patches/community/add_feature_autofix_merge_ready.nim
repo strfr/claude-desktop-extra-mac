@@ -34,7 +34,7 @@ const helper = staticRead("../../js/autofix_merge_ready.js")
 
 const
   gate =
-    "if(process.platform===\"linux\"&&globalThis.__cdbAutoFixMergeReadyEnabled?.()===true)"
+    "if((process.platform===\"linux\"||process.platform===\"darwin\")&&globalThis.__cdbAutoFixMergeReadyEnabled?.()===true)"
   diag = "globalThis.__cdbDiag?.(\"[merge-ready] \"+String(__cdbAfmrE))"
 
 proc wrapperFor(a, b: string): string =
@@ -62,14 +62,14 @@ let emitOriginalRe = re2(
 )
 let emitInstalledRe = re2(
   emitPrefix &
-    "\\(process\\.platform===\"linux\"&&Array\\.isArray\\(([\\w$]+)\\.promptUuids\\)"
+    "\\(\\(process\\.platform===\"linux\"\\|\\|process\\.platform===\"darwin\"\\)&&Array\\.isArray\\(([\\w$]+)\\.promptUuids\\)"
 )
 let emitLoopRe =
   re2"""for\(const __cdbBatchReceiptId of __cdbBatchReceiptIds\)this\.deps\.emit\("turnCompleted",([\w$]+),__cdbBatchReceiptId\)"""
 
 proc receiptsFor(session, cycle, id: string): string =
   let emit = "this.deps.emit(\"turnCompleted\"," & id & ","
-  "(process.platform===\"linux\"&&Array.isArray(" & cycle & ".promptUuids)&&" & cycle &
+  "((process.platform===\"linux\"||process.platform===\"darwin\")&&Array.isArray(" & cycle & ".promptUuids)&&" & cycle &
     ".promptUuids.length>0&&globalThis.__cdbAutoFixMergeReadyEnabled?.()===true?(()=>{const __cdbBatchReceiptIds=new Set([" &
     cycle & ".userMessageUuid]);for(const __cdbBatchReceiptId of " & cycle &
     ".promptUuids){if(typeof __cdbBatchReceiptId===\"string\"&&__cdbBatchReceiptId.length>0&&!" &
@@ -95,7 +95,7 @@ proc batchReceipts(s: string, present: var bool): string =
       raise newException(ValueError, "batch receipt cycle guards changed; re-audit")
     let whole = s[m.boundaries]
     let expected =
-      whole[0 ..< whole.find("(process.platform")] &
+      whole[0 ..< whole.find("((process.platform")] &
       receiptsFor(s[m.group(1)], cycle, s[loops[0].group(0)])
     if s.count(expected) != 1 or s.find(expected) != m.boundaries.a:
       raise newException(ValueError, "batch receipt injection differs; re-audit")

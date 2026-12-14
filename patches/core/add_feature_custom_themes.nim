@@ -236,7 +236,7 @@ static:
 # Head of the injected IIFE: helpers + the curated built-in themes.
 const THEME_INJECTION_JS_HEAD =
   """;(function(){
-if(process.platform!=="linux")return;
+if(process.platform!=="linux"&&process.platform!=="darwin")return;
 var _path=require("path"),_fs=require("fs"),_app=require("electron").app,_nt=require("electron").nativeTheme,_BW=require("electron").BrowserWindow;
 // The effective app mode: upstream sets nativeTheme.themeSource from its Appearance setting, so
 // shouldUseDarkColors is the mode the renderer shows (system/light/dark all resolve here).
@@ -844,7 +844,8 @@ const THEME_INJECTION_JS_TAIL =
 // only once per window and then just calls window.__cdbSpinnerApply(spec) and
 // window.__cdbBackdropApply(spec).
 function __cdb_spinnerPayload(){
-return "var __CDB_SPINNER_SPEC="+__cdb_state.spinnerJson+";\nvar __CDB_BACKDROP_SPEC="+(__cdb_state.backdropJson||"null")+";\nvar __CDB_IS_DARK="+(__cdb_isDark()?"true":"false")+";\n"+__cdb_spinnerSrc+"\n"+__cdb_backdropSrc;
+var __cdbStill=false,__cdbGlassBlur="null";try{var __cdbC=__cdb_loadCfg();__cdbStill=__cdbC.backdropMotion===false;if(typeof __cdbC.backdropGlassBlur==="number"&&isFinite(__cdbC.backdropGlassBlur))__cdbGlassBlur=String(Math.min(24,Math.max(0,__cdbC.backdropGlassBlur)));}catch(e){}
+return "var __CDB_SPINNER_SPEC="+__cdb_state.spinnerJson+";\nvar __CDB_BACKDROP_SPEC="+(__cdb_state.backdropJson||"null")+";\nvar __CDB_IS_DARK="+(__cdb_isDark()?"true":"false")+";\nvar __CDB_BACKDROP_STILL="+(__cdbStill?"true":"false")+";\nvar __CDB_GLASS_BLUR="+__cdbGlassBlur+";\n"+__cdb_spinnerSrc+"\n"+__cdb_backdropSrc;
 }
 function __cdb_spinnerOne(wc){
 try{

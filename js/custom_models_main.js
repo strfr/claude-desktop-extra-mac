@@ -58,7 +58,7 @@
 ;/*__CDB_CUSTOM_MODELS__*/(function () {
   "use strict";
   // Linux, and win32 for downstream Windows builds of this patch set.
-  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "win32")) return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "win32" && process.platform !== "darwin")) return;
   if (globalThis.__cdbCustomModels) return;
 
   var _electron = require("electron");

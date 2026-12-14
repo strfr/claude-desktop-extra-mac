@@ -54,7 +54,7 @@
  */
 ;/*__CDB_TRANSCRIPT_LIMITS__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) return;
   if (globalThis.__cdbTranscriptLimitsMain) return;
   globalThis.__cdbTranscriptLimitsMain = true;
 

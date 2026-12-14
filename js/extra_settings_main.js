@@ -28,7 +28,7 @@
   "use strict";
   // Linux, and win32 for downstream Windows builds of this patch set, where
   // the page shows the Models panel only (see NAV_ITEMS in the page).
-  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "win32")) return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "win32" && process.platform !== "darwin")) return;
 
   var _electron = require("electron");
   var _app = _electron.app;
@@ -146,7 +146,7 @@
     __cdbEx_ssaRevision++;
     return res;
   }
-  if (process.platform === "linux") {
+  if (process.platform === "linux" || process.platform === "darwin") {
     globalThis.__cdbSessionStartDialogEnabled = __cdbEx_ssaEnabled;
     globalThis.__cdbSessionStartPermission = {
       get revision() { return __cdbEx_ssaRevision; },
@@ -379,7 +379,7 @@
     try { return { entries: __cdbEx_normalizeAuthors(raw === undefined ? [] : raw), locked: locked }; }
     catch (e) { return { entries: [], locked: locked, warning: "Invalid " + __cdbEx_AUTOFIX_KEY + ": " + e.message }; }
   }
-  if (process.platform === "linux") {
+  if (process.platform === "linux" || process.platform === "darwin") {
     globalThis.__cdbAutoFixAuthorAllowed = function (login, host) {
       try {
         if (typeof login !== "string" || typeof host !== "string") return false;
@@ -430,7 +430,7 @@
     if (typeof jsonc === "boolean") return { value: jsonc, locked: true };
     return { value: __cdbEx_readFileKey(p.json, __cdbEx_AFMR_KEY) === true, locked: false };
   }
-  if (process.platform === "linux") {
+  if (process.platform === "linux" || process.platform === "darwin") {
     globalThis.__cdbAutoFixMergeReadyEnabled = function () {
       try { return __cdbEx_afmrPref().value === true; } catch (e) { return false; }
     };
@@ -477,7 +477,7 @@
     var value = __cdbEx_readFileKey(p.json, __cdbEx_AAG_KEY);
     return { value: __cdbEx_aagValid(value) ? value : 0, locked: false, warning: warning };
   }
-  if (process.platform === "linux") {
+  if (process.platform === "linux" || process.platform === "darwin") {
     globalThis.__cdbAutoArchiveMergeDelayMinutes = function () { return __cdbEx_aagPref().value; };
   }
 
@@ -4507,9 +4507,16 @@
   // build they answer a plain refusal instead of touching /proc or X sockets.
   // The tray switch too: the glyph it picks is a Linux icon.
   // And the Auto-fix ready-to-merge wake and the session-start dialog: their
-  // patches only run on Linux.
+  // patches only run on Linux and macOS (the macOS build carries them; see
+  // patches/darwin.txt), so only win32 refuses those four.
   if (process.platform !== "linux") {
+    var __cdbEx_macCarried = process.platform === "darwin";
     Object.keys(__cdbEx_handlers).forEach(function (ch) {
+      if (__cdbEx_macCarried && (ch.indexOf("cdb-autofix-author:") === 0 ||
+          ch.indexOf("cdb-archive-grace:") === 0 || ch.indexOf("cdb-autofix-merge-ready:") === 0 ||
+          ch.indexOf("cdb-session-start:") === 0)) {
+        return;
+      }
       if (ch.indexOf("cdb-cubg:") === 0) {
         __cdbEx_handlers[ch] = function () { return { ok: false, error: "Computer Use on a background display is Linux only" }; };
       } else if (ch === "cdb-extra:open-settings") {

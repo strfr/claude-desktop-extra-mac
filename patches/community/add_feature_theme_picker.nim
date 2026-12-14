@@ -47,7 +47,7 @@ const PICKER_PRELOAD = staticRead("../../js/theme_picker_preload.js")
 
 const PICKER_JS_HEAD =
   """;(function(){
-if(process.platform!=="linux")return;
+if(process.platform!=="linux"&&process.platform!=="darwin")return;
 var _electron=require("electron"),_app=_electron.app,_bw=_electron.BrowserWindow,_ipc=_electron.ipcMain;
 var _path=require("path"),_fs=require("fs");
 var __cdbPk_marker="__cdb_theme_picker";

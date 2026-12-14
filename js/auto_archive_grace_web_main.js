@@ -15,7 +15,7 @@
  */
 ;/*__CDB_ARCHIVE_GRACE_WEB__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) return;
   if (globalThis.__cdbArchiveGraceWebMain) return;
   globalThis.__cdbArchiveGraceWebMain = true;
 

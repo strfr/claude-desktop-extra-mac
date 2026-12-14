@@ -311,32 +311,40 @@ proc apply*(input: string): string =
       let probePat =
         re2"""([\w$]+)=\{qemuPath:[\w$]+,firmwarePath:[\w$]+,virtiofsdPath:[\w$]+,[^{}]*,kvm:[\w$]+\},([\w$]+)\}\)\(\),([\w$]+)\}function ([\w$]+)\(\)\{return ([\w$]+)\}"""
       let hits = findAll(result, probePat)
-      if hits.len != 1:
+      if hits.len == 0 and getEnv("CDB_PLATFORM") == "darwin" and
+          findAll(result, re2"""\{qemuPath:[\w$]+,firmwarePath:""").len == 0:
+        # Anthropic's macOS bundle runs Cowork on Virtualization.framework: the
+        # QEMU/virtiofsd probe is not compiled in, so there is nothing to
+        # publish (the Cowork (Linux) page that reads it is not shown there).
+        echo "  [OK] VM probe capture: macOS bundle has no QEMU probe (darwin build, skipped)"
+        patchesApplied.inc
+      elif hits.len != 1:
         echo "  [FAIL] VM probe capture: " & $hits.len &
           " matches (expected exactly 1) -- re-audit the bundle"
         quit(1)
-      let m = hits[0]
-      let cache = result[m.group(0)]
-      let memo = result[m.group(2)]
-      let getter = result[m.group(3)]
-      if result[m.group(1)] != cache or result[m.group(4)] != cache:
-        echo "  [FAIL] VM probe capture: the getter `" & getter & "` returns `" &
-          result[m.group(4)] & "`, the probe caches `" & cache & "` -- wrong site"
-        quit(1)
-      if (memo & "??=(") notin result:
-        echo "  [FAIL] VM probe capture: memo `" & memo &
-          "` is not assigned with ??= -- wrong site"
-        quit(1)
-      let at = m.boundaries.b + 1
-      result =
-        result[0 ..< at] & "globalThis.__cdbCoworkVmProbe=" & getter & ";" &
-        result[at .. ^1]
-      if findAll(result, landedPat).len != 1:
-        echo "  [FAIL] VM probe capture did not land"
-        quit(1)
-      echo "  [OK] VM probe capture: upstream getter `" & getter & "` (cache `" & cache &
-        "`) published as globalThis.__cdbCoworkVmProbe"
-      patchesApplied.inc
+      else:
+        let m = hits[0]
+        let cache = result[m.group(0)]
+        let memo = result[m.group(2)]
+        let getter = result[m.group(3)]
+        if result[m.group(1)] != cache or result[m.group(4)] != cache:
+          echo "  [FAIL] VM probe capture: the getter `" & getter & "` returns `" &
+            result[m.group(4)] & "`, the probe caches `" & cache & "` -- wrong site"
+          quit(1)
+        if (memo & "??=(") notin result:
+          echo "  [FAIL] VM probe capture: memo `" & memo &
+            "` is not assigned with ??= -- wrong site"
+          quit(1)
+        let at = m.boundaries.b + 1
+        result =
+          result[0 ..< at] & "globalThis.__cdbCoworkVmProbe=" & getter & ";" &
+          result[at .. ^1]
+        if findAll(result, landedPat).len != 1:
+          echo "  [FAIL] VM probe capture did not land"
+          quit(1)
+        echo "  [OK] VM probe capture: upstream getter `" & getter & "` (cache `" & cache &
+          "`) published as globalThis.__cdbCoworkVmProbe"
+        patchesApplied.inc
 
   if patchesApplied < EXPECTED_PATCHES:
     echo "  [FAIL] Only " & $patchesApplied & "/" & $EXPECTED_PATCHES &

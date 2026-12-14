@@ -401,12 +401,15 @@ for (const [label, heap] of [["getHeapStatistics() throws", "throw"], ["heap_siz
   rmSync(dir, { recursive: true, force: true });
 }
 
-// --- 8. platform gate: the whole feature is Linux-repackage only ------------------------------------------
+// --- 8. platform gate: Linux and the macOS build (patches/darwin.txt) only ---------------------------------
 {
   const dir = profile({ [J]: { transcriptLimits: true } });
-  const m = load(dir, { platform: "darwin" });
+  const m = load(dir, { platform: "win32" });
   ok(Object.keys(m.handlers).length === 0 && m.g.__cdbTranscriptLimits === undefined,
-     "on a non-linux platform nothing is installed");
+     "on win32 nothing is installed");
+  const mac = load(dir, { platform: "darwin" });
+  ok(Object.keys(mac.handlers).length > 0 && mac.g.__cdbTranscriptLimits !== undefined,
+     "on darwin (the macOS build) the feature is installed");
   rmSync(dir, { recursive: true, force: true });
 }
 

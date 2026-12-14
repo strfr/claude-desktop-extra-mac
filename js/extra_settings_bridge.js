@@ -222,6 +222,20 @@
     // by patches/add_feature_panel_tabs.nim, not by the settings patch - the same
     // cross-patch arrangement as diffViewsRead/Set above. set() takes a plain
     // boolean and the main side re-validates the type.
+    // Power-saving animations. All three channels are owned by
+    // patches/community/add_feature_animation_saver.nim; state() is what the
+    // injected page script polls, read/set back the Extra row. set() takes a
+    // plain boolean and the main side re-validates the type.
+    animationSaverState: function () {
+      return ipcRenderer.invoke("cdb-anim:state");
+    },
+    animationSaverRead: function () {
+      return ipcRenderer.invoke("cdb-anim:pref-read");
+    },
+    animationSaverSet: function (enabled) {
+      return ipcRenderer.invoke("cdb-anim:pref-set", enabled === true);
+    },
+
     panelTabsRead: function () {
       return ipcRenderer.invoke("cdb-tabs:pref-read");
     },

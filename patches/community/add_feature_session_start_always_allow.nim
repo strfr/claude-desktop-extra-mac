@@ -342,7 +342,7 @@ proc apply*(input: string): string =
     ) & "return true}"
   let injected =
     marker &
-    "if(process.platform===\"linux\"&&globalThis.__cdbSessionStartDialogEnabled?.()===true){let __cdbStartResult=await (" &
+    "if((process.platform===\"linux\"||process.platform===\"darwin\")&&globalThis.__cdbSessionStartDialogEnabled?.()===true){let __cdbStartResult=await (" &
     helper & ")(" & data & "," & signal & "," & eligibility & ",{session:" & session &
     ",sessionId:" & sid & ",mainWindow:()=>" & api & "." & mainExport &
     ",place:()=>this.firstUseSidePlace(" & sid & "," & tool & "," & data &

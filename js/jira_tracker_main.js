@@ -1,6 +1,6 @@
 ;/*__CDB_JIRA_TRACKER__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) return;
   if (globalThis.__cdbJiraTrackerMain) return;
   globalThis.__cdbJiraTrackerMain = true;
 

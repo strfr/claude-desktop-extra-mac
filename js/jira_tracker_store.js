@@ -1,6 +1,6 @@
 ;/*__CDB_JIRA_STORE__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) return;
   var PREF_KEY = "jiraTracker";
   var JSON_NAME = "claude-desktop-extra.json", JSONC_NAME = "claude-desktop-extra.jsonc";
   var CREDS_FILE = "cdb-jira-credentials.json", STATE_FILE = "cdb-jira-state.json";

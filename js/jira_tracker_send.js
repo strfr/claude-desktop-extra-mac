@@ -1,6 +1,6 @@
 ;/*__CDB_JIRA_SEND__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) return;
   var WORKTREE_FROM_START = true;
   var NAVIGATE_TO_SESSION = true;
   var START_ATTENDED = true;

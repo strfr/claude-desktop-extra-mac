@@ -20,7 +20,7 @@ import regex
 const helper = staticRead("../../js/autofix_post_merge.js")
 const diag = "globalThis.__cdbDiag?.(\"[post-merge] \"+String(__cdbPmError))"
 const sweep =
-  "async sweep(){if(this.sweeping)return;await this.__cdbOriginalPostMergeSweep();if(process.platform===\"linux\"&&globalThis.__cdbAutoFixMergeReadyEnabled?.()===true){try{this.__cdbPostMerge??=" &
+  "async sweep(){if(this.sweeping)return;await this.__cdbOriginalPostMergeSweep();if((process.platform===\"linux\"||process.platform===\"darwin\")&&globalThis.__cdbAutoFixMergeReadyEnabled?.()===true){try{this.__cdbPostMerge??=" &
   helper & "(this);await this.__cdbPostMerge.sweep()}catch(__cdbPmError){" & diag &
   "}}}async __cdbOriginalPostMergeSweep(){"
 

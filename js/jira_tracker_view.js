@@ -1,6 +1,6 @@
 ;/*__CDB_JIRA_VIEW__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) return;
   var DIR = "cdb-jira-tracker";
   var SCRIPT_SLOT = "/*__CDB_JIRA_SCRIPT__*/";
   var HASH_SLOT = "__CDB_JIRA_SCRIPT_HASH__";

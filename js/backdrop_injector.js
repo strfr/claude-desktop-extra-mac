@@ -182,6 +182,7 @@
     el.removeAttribute("data-engine-glass-unsuited");
     if (el.style && el.style.removeProperty) {
       el.style.removeProperty("--engine-glass-blur");
+      el.style.removeProperty("--cdb-glass-filter");
       el.style.removeProperty("--engine-glass-opacity");
       el.style.removeProperty("--engine-glass-tint");
     }
@@ -253,9 +254,31 @@
     if (el.style.getPropertyValue(prop)) el.style.removeProperty(prop);
   }
 
+  // "backdropMotion": false in claude-desktop-extra.json(c): the scene keeps its
+  // picture but stops moving. An animated full-window backdrop under frosted
+  // glass is the most expensive thing a theme does - every frame re-blurs
+  // every glass surface - so this is the power switch for backdrops. The
+  // scenes' own CSS only stops for prefers-reduced-motion, so the CSS
+  // animations are paused through the Web Animations API here.
+  function backdropStill() {
+    try { return window.__CDB_BACKDROP_STILL === true; } catch (e) { return false; }
+  }
+  function setSceneAnimationsPaused(container, paused) {
+    try {
+      if (typeof container.getAnimations !== "function") return;
+      var list = container.getAnimations({ subtree: true });
+      for (var i = 0; i < list.length; i++) {
+        if (paused && list[i].playState === "running") list[i].pause();
+        else if (!paused && list[i].playState === "paused") list[i].play();
+      }
+    } catch (e) {}
+  }
+
   function syncPauseState(container) {
     if (!container) return;
-    var paused = prefersReducedMotion();
+    var still = backdropStill();
+    setSceneAnimationsPaused(container, still);
+    var paused = still || prefersReducedMotion();
     if (paused) {
       setAttrIfNeeded(container, "data-paused", "");
     } else {
@@ -333,7 +356,15 @@
     var g = spec.glass;
     if (g && typeof g === "object" && !prefersReducedTransparency()) {
       setAttrIfNeeded(root, "data-engine-glass", "");
-      var blurPx = clamp(typeof g.blur === "number" ? g.blur : 14, 0, 24);
+      // "backdropGlassBlur" in claude-desktop-extra.json(c) overrides the
+      // theme's blur; 0 drops the backdrop-filter altogether (the tinted,
+      // translucent fill stays). The blur is the GPU's most expensive pass:
+      // it re-runs whenever anything under a glass surface changes.
+      var override = (typeof window.__CDB_GLASS_BLUR === "number" && isFinite(window.__CDB_GLASS_BLUR))
+        ? window.__CDB_GLASS_BLUR : null;
+      var blurPx = clamp(override !== null ? override : (typeof g.blur === "number" ? g.blur : 14), 0, 24);
+      if (blurPx === 0) setStylePropIfNeeded(root, "--cdb-glass-filter", "none");
+      else removeStylePropIfNeeded(root, "--cdb-glass-filter");
       var opacityVal = clamp(typeof g.opacity === "number" ? g.opacity : 0.38, 0.08, 0.88);
       setStylePropIfNeeded(root, "--engine-glass-blur", blurPx + "px");
       setStylePropIfNeeded(root, "--engine-glass-opacity", String(opacityVal));
@@ -356,6 +387,7 @@
       removeAttrIfNeeded(root, "data-engine-glass");
       removeAttrIfNeeded(root, "data-engine-glass-unsuited");
       removeStylePropIfNeeded(root, "--engine-glass-blur");
+      removeStylePropIfNeeded(root, "--cdb-glass-filter");
       removeStylePropIfNeeded(root, "--engine-glass-opacity");
       removeStylePropIfNeeded(root, "--engine-glass-tint");
     }

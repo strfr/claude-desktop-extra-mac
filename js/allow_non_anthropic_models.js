@@ -34,7 +34,7 @@
  */
 ;/*__CDB_ALLOW_NONANTHROPIC__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") {
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) {
     globalThis.__cdbAllowNonAnthropicModels = function () { return false; };
     return;
   }

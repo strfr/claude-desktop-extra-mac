@@ -1,0 +1,47 @@
+# Patches the macOS build applies (scripts/build-mac.sh, CDB_PLATFORM=darwin).
+#
+# scripts/apply_patches.py reads this list instead of discovering every patch:
+# one basename per line, no extension; '#' starts a comment. Every name must
+# exist under patches/{core,community,linux}/ or the build fails, and the count
+# below this list is pinned the same way EXPECTED_PATCH_COUNT pins the Linux set.
+#
+# Left out on purpose:
+#   patches/linux/*                      Linux desktop fixes (Wayland, KDE, tray,
+#                                        QEMU Cowork, CU bridges); macOS has its own
+#   core/fix_profile_*                   multi-profile rides on the Linux launcher
+#   core/fix_quick_entry_cli_toggle      `--toggle` socket, Linux launcher
+#   community/add_feature_cu_escape_abort  wraps the Linux Computer Use executor
+#   community/add_feature_window_controls  Linux titlebar modes (macOS: traffic lights)
+#   community/add_feature_window_transparency  Linux compositor transparency
+
+# core: shared plumbing
+add_feature_custom_themes
+add_feature_extra_settings
+add_feature_extra_settings_bridge
+add_growthbook_overrides
+add_tool_path_resolver
+
+# community: platform-neutral features, each behind its Extra switch
+add_feature_allow_non_anthropic_models
+add_feature_animation_saver
+add_feature_allow_non_anthropic_models_ion
+add_feature_auto_archive_grace
+add_feature_auto_archive_grace_ion
+add_feature_auto_archive_grace_web
+add_feature_autofix_author
+add_feature_autofix_merge_ready
+add_feature_autofix_post_merge
+add_feature_custom_models
+add_feature_dev_tools_toggle
+add_feature_diff_views
+add_feature_diff_views_bridge
+add_feature_files_quick_open
+add_feature_files_quick_open_bridge
+add_feature_files_quick_open_worker
+add_feature_jira_tracker
+add_feature_panel_tabs
+add_feature_panel_tabs_bridge
+add_feature_session_start_always_allow
+add_feature_theme_picker
+add_feature_transcript_limits
+add_feature_transcript_limits_worker

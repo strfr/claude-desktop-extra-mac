@@ -97,7 +97,7 @@
  */
 ;/*__CDB_DIFF_VIEWS__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) return;
   if (globalThis.__cdbDiffViewsMain) return;
   globalThis.__cdbDiffViewsMain = true;
 
