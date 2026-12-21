@@ -14,7 +14,7 @@
 
 Everything else - Chat, Cowork, Claude Code, Browser Tools, 3P inference - is Anthropic's own build. New upstream releases reach you automatically through your package manager. On Ubuntu 22.04+ / Debian 12+ you can also install [Anthropic's official `.deb`](https://code.claude.com/docs/en/desktop-linux) directly; this package is the same app with [Linux fixes](docs/patches.md#linux-compatibility) and the extras above.
 
-> **macOS:** this fork also builds a patched **Claude Extra.app** from the official macOS Claude.app: `./scripts/build-mac.sh --install`. What is carried, what is left out and the signing trade-offs: [docs/macos.md](docs/macos.md).
+> **macOS:** this fork also builds a patched **Claude Extra.app** from the official macOS Claude.app: `./scripts/update-mac.sh` (merge upstream, fetch the official app, build, install). What is carried, what is left out and the signing trade-offs: [docs/macos.md](docs/macos.md).
 
 ## Quick install
 
@@ -25,7 +25,7 @@ Everything else - Chat, Cowork, Claude Code, Browser Tools, 3P inference - is An
 | Fedora / RHEL | `curl -fsSL https://patrickjaja.github.io/claude-desktop-extra/install-rpm.sh \| sudo bash && sudo dnf install claude-desktop-extra` |
 | NixOS / Nix | `nix run github:patrickjaja/claude-desktop-extra` |
 | Any distro | [AppImage from the latest release](https://github.com/patrickjaja/claude-desktop-extra/releases/latest) |
-| macOS | `./scripts/build-mac.sh --install` from a clone of this fork ([macOS](#macos)) |
+| macOS | `./scripts/update-mac.sh` from a clone of this fork ([macOS](#macos)) |
 
 x86_64 and aarch64 are supported everywhere except Nix (x86_64 only). **Cowork** has two backends: cloud Cowork needs no KVM (for desktop tools this computer needs a TPM device key), and the optional local Cowork VM needs QEMU/KVM. See [Cowork setup](#cowork-setup-needs-devkvm). Details per distro:
 
@@ -155,26 +155,25 @@ Clone the repo and run `./scripts/build-local.sh --install`. No automatic update
 <details>
 <summary><b>macOS (Claude Extra.app)</b></summary>
 
-`scripts/build-mac.sh` copies the official `/Applications/Claude.app`, patches the copy and writes **Claude Extra.app**; the original app is never changed. The official app must be the version in [`.upstream-version`](.upstream-version), or the build warns and fails on the first patch that no longer matches. Details: [docs/macos.md](docs/macos.md).
+`scripts/update-mac.sh` does the whole job in one command: it merges the latest upstream, downloads the official macOS Claude.app of the version the patches were validated against (checking Anthropic's signature), builds **Claude Extra.app** from a copy of it and installs it to `~/Applications`. The official app in `/Applications` is never changed. Details: [docs/macos.md](docs/macos.md).
 
 Install, once:
 
 ```bash
 brew install nim node
-brew install --cask claude            # skip if Claude.app is already in /Applications
-git clone https://github.com/strfr/claude-desktop-extra-mac.git && cd claude-desktop-extra-mac
-./scripts/build-mac.sh --install      # -> ~/Applications/Claude Extra.app
+git clone https://github.com/strfr/claude-desktop-extra-mac.git ~/Projects/claude-desktop-extra-mac
+cd ~/Projects/claude-desktop-extra-mac && ./scripts/update-mac.sh
 ```
 
-Claude Extra.app shares sign-in and data with Claude.app; run one at a time. On first launch, and after every rebuild, choose **Always Allow** at the "Claude Safe Storage" keychain prompt.
-
-Update: Claude Extra.app does not update itself. After the patches here have been refitted to a new Claude version, update both and rebuild:
+Update, from Terminal (if Claude Extra is open, the script waits until you quit it, then installs):
 
 ```bash
-brew upgrade --cask claude
-git pull
-./scripts/build-mac.sh --install
+cd ~/Projects/claude-desktop-extra-mac && ./scripts/update-mac.sh --push
 ```
+
+`--push` also pushes the merged branch to your fork. If upstream conflicts with the macOS changes, the script aborts the merge and lists the files; nothing changes until they are resolved. If Anthropic already ships a newer Claude than upstream has validated, it stops and says so; run it again once upstream catches up.
+
+Claude Extra.app shares sign-in and data with Claude.app; run one at a time. After every rebuild, choose **Always Allow** at the "Claude Safe Storage" keychain prompt.
 </details>
 
 <a name="arm64--aarch64-raspberry-pi-5-nvidia-dgx-spark-jetson-etc"></a>

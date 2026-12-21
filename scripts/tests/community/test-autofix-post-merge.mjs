@@ -222,7 +222,7 @@ try {
     assert.equal(spawnSync(binary, [file]).status, 0); const patched = fs.readFileSync(file, 'utf8');
     assert.equal(spawnSync(binary, [file]).status, 0); assert.equal(fs.readFileSync(file, 'utf8'), patched);
     assert.equal(spawnSync(process.execPath, ['--check', file]).status, 0);
-    assert.match(patched, /await this\.__cdbOriginalPostMergeSweep\(\);if\(process\.platform==="linux"&&globalThis\.__cdbAutoFixMergeReadyEnabled\?\.\(\)===true\)\{try\{this\.__cdbPostMerge\?\?=/);
+    assert.match(patched, /await this\.__cdbOriginalPostMergeSweep\(\);if\(\(process\.platform==="linux"\|\|process\.platform==="darwin"\)&&globalThis\.__cdbAutoFixMergeReadyEnabled\?\.\(\)===true\)\{try\{this\.__cdbPostMerge\?\?=/);
     const E = vm.runInNewContext(`${patched};Engine`, { process: { platform: 'win32' }, globalThis: { __cdbAutoFixMergeReadyEnabled: () => true } }); const engine = new E(); await engine.sweep(); assert.equal(engine.original, true); assert.equal(engine.__cdbPostMerge, undefined);
     // Linux: the shared switch decides; off = no helper, no account/storage or GitHub access.
     for (const [enabled, expectWork] of [[undefined, false], [false, false], ['yes', false], [true, true]]) {

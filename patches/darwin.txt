@@ -13,6 +13,11 @@
 #   community/add_feature_cu_escape_abort  wraps the Linux Computer Use executor
 #   community/add_feature_window_controls  Linux titlebar modes (macOS: traffic lights)
 #   community/add_feature_window_transparency  Linux compositor transparency
+#   community/add_feature_custom_shortcuts  global triggers use the Linux portal,
+#                                        socket and launcher
+#   community/add_feature_system_info    reads /proc and /sys; os.freemem() on
+#                                        macOS leaves out reclaimable memory
+#   core/add_feature_about_extra         reads the Linux packages' cdb-release.json
 
 # core: shared plumbing
 add_feature_custom_themes
@@ -25,12 +30,14 @@ add_tool_path_resolver
 add_feature_allow_non_anthropic_models
 add_feature_animation_saver
 add_feature_allow_non_anthropic_models_ion
+add_feature_allow_non_anthropic_models_schemas
 add_feature_auto_archive_grace
 add_feature_auto_archive_grace_ion
 add_feature_auto_archive_grace_web
 add_feature_autofix_author
 add_feature_autofix_merge_ready
 add_feature_autofix_post_merge
+add_feature_code_session_instructions
 add_feature_custom_models
 add_feature_dev_tools_toggle
 add_feature_diff_views
@@ -38,10 +45,12 @@ add_feature_diff_views_bridge
 add_feature_files_quick_open
 add_feature_files_quick_open_bridge
 add_feature_files_quick_open_worker
+add_feature_github_alerts
 add_feature_jira_tracker
 add_feature_panel_tabs
 add_feature_panel_tabs_bridge
 add_feature_session_start_always_allow
+add_feature_sidebar_sessions
 add_feature_theme_picker
 add_feature_transcript_limits
 add_feature_transcript_limits_worker

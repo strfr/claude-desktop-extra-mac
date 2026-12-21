@@ -16,7 +16,7 @@
  */
 ;/*__CDB_SIDEBAR_SESSIONS__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) return;
   if (globalThis.__cdbSidebarSessionsMain) return;
   globalThis.__cdbSidebarSessionsMain = true;
 

@@ -17,7 +17,8 @@
 # (Squirrel, the Helpers/ tools, the .node modules) keeps Anthropic's signature.
 #
 # Entitlements that only a provisioning profile of Anthropic's team can grant
-# (application-identifier, team-identifier, keychain-access-groups) are dropped,
+# (application-identifier, team-identifier, associated-domains,
+# keychain-access-groups) are dropped,
 # or macOS would refuse to launch the re-signed app. See docs/macos.md for what
 # that costs.
 #
@@ -238,7 +239,10 @@ ENT_IN="$WORK_DIR/entitlements.upstream.plist"
 ENT_OUT="$WORK_DIR/entitlements.plist"
 codesign -d --entitlements - --xml "$SRC_APP" > "$ENT_IN" 2>/dev/null
 cp "$ENT_IN" "$ENT_OUT"
-for key in com.apple.application-identifier com.apple.developer.team-identifier keychain-access-groups; do
+# associated-domains (webcredentials:claude.ai, since 19.39161) is restricted as
+# well: AMFI kills an ad-hoc signed app that still carries it.
+for key in com.apple.application-identifier com.apple.developer.team-identifier \
+           com.apple.developer.associated-domains keychain-access-groups; do
     /usr/libexec/PlistBuddy -c "Delete :$key" "$ENT_OUT" >/dev/null 2>&1 || true
 done
 rm -f "$APP_OUT/Contents/embedded.provisionprofile"

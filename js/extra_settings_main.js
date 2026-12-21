@@ -5134,15 +5134,17 @@
   // The background-display channels are Linux-only: on the downstream Windows
   // build they answer a plain refusal instead of touching /proc or X sockets.
   // The tray switch too: the glyph it picks is a Linux icon.
-  // And the Auto-fix ready-to-merge wake and the session-start dialog: their
-  // patches only run on Linux and macOS (the macOS build carries them; see
-  // patches/darwin.txt), so only win32 refuses those four.
+  // The channels of features the macOS build also carries (patches/darwin.txt)
+  // stay served on darwin; only win32 refuses them.
   if (process.platform !== "linux") {
     var __cdbEx_macCarried = process.platform === "darwin";
     Object.keys(__cdbEx_handlers).forEach(function (ch) {
       if (__cdbEx_macCarried && (ch.indexOf("cdb-autofix-author:") === 0 ||
           ch.indexOf("cdb-archive-grace:") === 0 || ch.indexOf("cdb-autofix-merge-ready:") === 0 ||
-          ch.indexOf("cdb-session-start:") === 0)) {
+          ch.indexOf("cdb-session-start:") === 0 || ch.indexOf("cdb-code-instructions:") === 0 ||
+          ch.indexOf("cdb-chat-composer:") === 0 || ch.indexOf("cdb-reply-field:") === 0 ||
+          ch.indexOf("cdb-github-alerts:") === 0 || ch.indexOf("cdb-alert-icons:") === 0 ||
+          ch.indexOf("cdb-sidebar-sessions:") === 0)) {
         return;
       }
       if (ch.indexOf("cdb-cubg:") === 0) {

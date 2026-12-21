@@ -11,6 +11,10 @@ brew install nim node
 ./scripts/build-mac.sh --install  # also copies it to ~/Applications
 ```
 
+To update in one step (merge upstream, download the official Claude.app of the
+version in `.upstream-version`, build, install), run `./scripts/update-mac.sh`;
+`--push` also pushes the branch, `--no-merge` and `--no-install` skip those steps.
+
 Options: `--app PATH` (default `/Applications/Claude.app`), `--out DIR`,
 `--name NAME`, `--sign IDENTITY` (default `-` = ad-hoc). The patches are
 validated against the version in `.upstream-version`. If the installed
@@ -22,10 +26,13 @@ no longer matches.
 | Carried (Settings → Extra) | Left out, and why |
 |---|---|
 | Themes, theme picker (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>), backdrops | Computer Use bridges, CU Escape abort: macOS has native Computer Use |
-| Community features: power-saving animations, panel tabs, diff views, files quick open, transcript limits, Jira tracker, Auto-fix notices/authors, auto-archive delay, session-start "Allow always", developer tools switch, non-Anthropic models | Cowork (Linux) page: Cowork runs on Virtualization.framework natively |
+| Community features: power-saving animations, panel tabs, diff views, files quick open, transcript limits, Jira tracker, Auto-fix notices/authors, auto-archive delay, session-start "Allow always", Code session instructions, GitHub alert callouts, Sessions sidebar row, frosted message input, developer tools switch, non-Anthropic models | Cowork (Linux) page: Cowork runs on Virtualization.framework natively |
 | Models (custom Anthropic-compatible providers) | Profiles, Quick Entry `--toggle`: built on the Linux launcher |
 | Anthropic feature-flag overrides | Deployment panel: edits `/etc/claude-desktop`, which macOS does not read |
 | | Window controls, transparency, tray, Wayland/KDE fixes: Linux desktop integration |
+| | Custom shortcuts: global triggers use the Linux portal, socket and launcher |
+| | System info panel: reads /proc and /sys, and macOS memory figures would read as full |
+| | About card: reads the Linux packages' release file |
 
 The Extra panel hides what is not carried: the nav shows Themes, Community,
 Models and Anthropic, and switches whose handlers answer "Linux only" drop out.
@@ -33,7 +40,7 @@ Models and Anthropic, and switches whose handlers answer "Linux only" drop out.
 ## How it works
 
 1. **Patch selection.** `CDB_PLATFORM=darwin scripts/apply_patches.py` applies
-   only the 28 patches in `patches/darwin.txt` (pinned by
+   only the 32 patches in `patches/darwin.txt` (pinned by
    `EXPECTED_DARWIN_PATCH_COUNT`). Patch binaries see `CDB_PLATFORM` too; the
    Extra settings patch uses it to skip its QEMU-probe capture, which the macOS
    bundle does not contain.
@@ -52,7 +59,8 @@ Models and Anthropic, and switches whose handlers answer "Linux only" drop out.
    bundle are re-signed. Ad-hoc signing drops the hardened runtime, whose library
    validation would refuse a framework that Anthropic's team did not sign.
    Entitlements that need Anthropic's provisioning profile
-   (`application-identifier`, `team-identifier`, `keychain-access-groups`) are
+   (`application-identifier`, `team-identifier`, `associated-domains`,
+   `keychain-access-groups`) are
    removed, with `embedded.provisionprofile`, so macOS will launch the app.
 
 ## Power

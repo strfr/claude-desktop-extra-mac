@@ -22,7 +22,7 @@
  */
 ;/*__CDB_GITHUB_ALERTS__*/(function () {
   "use strict";
-  if (typeof process === "undefined" || process.platform !== "linux") return;
+  if (typeof process === "undefined" || (process.platform !== "linux" && process.platform !== "darwin")) return;
   if (globalThis.__cdbGithubAlertsMain) return;
   globalThis.__cdbGithubAlertsMain = true;
 

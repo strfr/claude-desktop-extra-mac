@@ -72,8 +72,11 @@ const EXPECTED_PATCHES = 2 # A: page/main injection, B: worker-host env passthro
 # The string quote style flips between minifier releases, so it is matched with
 # the quote-agnostic ["`] class and re-emitted as captured.
 # Groups: 0 = the worker bundle path, 1 = the service name, 2 = the quote char.
+# The fork wrapper's body differs per platform build (19.39161.7): Linux returns
+# the fork directly, `{return u.utilityProcess.fork(e,t,n)}`, while macOS keeps
+# it in a local to wrap kill(), `{let i=u.utilityProcess.fork(e,t,n);...`.
 let forkWrapperRe =
-  re2"""function ([\w$]+)\(([\w$]+),([\w$]+),([\w$]+),\{exitsOnSigterm:[\w$]+=!1\}=\{\}\)\{return [\w$]+\.utilityProcess\.fork\(([\w$]+),([\w$]+),([\w$]+)\)\}"""
+  re2"""function ([\w$]+)\(([\w$]+),([\w$]+),([\w$]+),\{exitsOnSigterm:[\w$]+=!1\}=\{\}\)\{(?:return |let [\w$]+=)[\w$]+\.utilityProcess\.fork\(([\w$]+),([\w$]+),([\w$]+)\)[;}]"""
 let forkRe =
   re2"""((?:[\w$]+\.)?utilityProcess\.fork|[\w$]+)\(([\w$]+),\[\],\{serviceName:([\w$]+),stdio:(["`])pipe["`](?=[,}])"""
 # Our injected end-state, asserted positively (Rule 6) rather than inferred from

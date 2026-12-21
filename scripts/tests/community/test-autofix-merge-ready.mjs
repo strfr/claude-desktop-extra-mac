@@ -255,7 +255,7 @@ await test("compiled patch: gated, contained, idempotent wrapper over the real m
     writeFileSync(target, fixture);
     let result = spawnSync(binary, [target], { encoding: "utf8" }); assert.equal(result.status, 0, result.stderr);
     const patched = readFileSync(target, "utf8");
-    assert.match(patched, /async checkSession\(\$s,p\$\)\{let __cdbAfmrR=await this\.__cdbOriginalCheckSession\(\$s,p\$\);if\(process\.platform==="linux"&&globalThis\.__cdbAutoFixMergeReadyEnabled\?\.\(\)===true\)\{try\{this\.__cdbMergeReady\?\?=/);
+    assert.match(patched, /async checkSession\(\$s,p\$\)\{let __cdbAfmrR=await this\.__cdbOriginalCheckSession\(\$s,p\$\);if\(\(process\.platform==="linux"\|\|process\.platform==="darwin"\)&&globalThis\.__cdbAutoFixMergeReadyEnabled\?\.\(\)===true\)\{try\{this\.__cdbMergeReady\?\?=/);
     assert.match(patched, /handleTurnCompleted\(\$s,m\$\)\{try\{this\.__cdbMergeReady\?\.completed\(\$s,m\$\)\}catch\(__cdbAfmrE\)\{globalThis\.__cdbDiag\?\.\("\[merge-ready\] "\+String\(__cdbAfmrE\)\)\}try\{/);
     assert.match(patched, /handleSendsDroppedUnsent\(\$s,m\$,r\$\)\{try\{this\.__cdbMergeReady\?\.dropped\(\$s,m\$,r\$\)\}catch\(__cdbAfmrE\)\{/);
     result = spawnSync(binary, [target], { encoding: "utf8" }); assert.equal(result.status, 0, result.stderr); assert.equal(readFileSync(target, "utf8"), patched);

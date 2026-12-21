@@ -62,7 +62,9 @@ try {
   test('malformed promptUuids is ignored', () => assert.deepEqual(run({ ids: 'not-an-array', buffered: [] }), ['first']));
   test('empty and non-string aliases are ignored', () => assert.deepEqual(run({ ids: ['', null, 7, 'post'], buffered: ['post'] }), ['first', 'post']));
   for (const [name, options] of Object.entries({ unhealthy: { health: 'unhealthy' }, subagent: { main: false }, stale: { current: false }, adopted: { adopted: true }, missingCycle: { cycleMissing: true } })) test(`${name} never emits completion`, () => assert.deepEqual(run(options), []));
-  for (const platform of ['darwin', 'win32']) test(`${platform} retains exactly upstream behavior`, () => assert.deepEqual(run({ platform }), ['first']));
+  // The macOS build carries Auto-fix notices (patches/darwin.txt); only win32 stays upstream.
+  test('darwin completes echoed notices like linux', () => assert.deepEqual(run({ platform: 'darwin' }), ['first', 'post']));
+  test('win32 retains exactly upstream behavior', () => assert.deepEqual(run({ platform: 'win32' }), ['first']));
   for (const enabled of [false, undefined, ABSENT, 'yes', 1]) test(`switch ${String(enabled)} keeps the plain single emit`, () => {
     assert.deepEqual(run({ enabled }), ['first']);
     assert.deepEqual(run({ enabled, ids: ['human', 'ready', 'post'] }), ['first']);
@@ -105,7 +107,7 @@ try {
     const staged = chosen.map(p => marker(p.name) + p.text).join('');
     const once = patch(staged); assert.equal(once.status, 0, once.stderr);
     assert.equal(once.text.split('__cdbBatchReceiptIds=new Set(').length - 1, 1, 'exactly one batch receipt rewrite');
-    assert.match(once.text, /\.health===["`]healthy["`]&&\(process\.platform==="linux"&&Array\.isArray\(([\w$]+)\.promptUuids\)&&\1\.promptUuids\.length>0&&globalThis\.__cdbAutoFixMergeReadyEnabled\?\.\(\)===true\?/);
+    assert.match(once.text, /\.health===["`]healthy["`]&&\(\(process\.platform==="linux"\|\|process\.platform==="darwin"\)&&Array\.isArray\(([\w$]+)\.promptUuids\)&&\1\.promptUuids\.length>0&&globalThis\.__cdbAutoFixMergeReadyEnabled\?\.\(\)===true\?/);
     assert.doesNotMatch(once.text, /\.health===["`]healthy["`]&&this\.deps\.emit\(["`]turnCompleted["`]/, 'no unpatched healthy emitter left');
     const pieces = once.text.split(/\n\/\*__CDB_SPLIT__([^*\n]+?)__\*\/\n/).slice(1);
     assert.equal(pieces.length, chosen.length * 2, 'chunk boundary markers intact');

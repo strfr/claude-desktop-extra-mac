@@ -41,7 +41,7 @@ EXPECTED_PATCH_COUNT = 81
 # patches listed in patches/darwin.txt, and pins that list's length here the
 # same way EXPECTED_PATCH_COUNT pins the Linux set.
 DARWIN_MANIFEST = "darwin.txt"
-EXPECTED_DARWIN_PATCH_COUNT = 28
+EXPECTED_DARWIN_PATCH_COUNT = 32
 
 
 def target_platform() -> str:
