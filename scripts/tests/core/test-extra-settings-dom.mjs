@@ -106,7 +106,35 @@ function group(header, items) {
 // them sit a `display: contents` wrapper and a flex column, so a search that only
 // looks at the pane's children finds no scroller and hides the WHOLE pane -
 // header, close button and solid background included.
+//
+// `nested === "grid"` is the v19.28495.1 shape (live capture 2026-12-17): the
+// dialog is a CSS grid, the header row with the close button is its own grid
+// item, and the content pane sits under a `display: contents` wrapper whose box
+// measures 0x0 - so the header row looked like the biggest sibling of the nav.
 function dialog(navInner, nested) {
+  if (nested === "grid" || nested === "deepgrid") {
+    const body = `<div id="panebody" class="panebody">upstream settings sections</div>`;
+    const col = nested === "deepgrid" ? `<div class="wrapcol"><div class="wrapcol">${body}</div></div>` : `<div class="wrapcol">${body}</div>`;
+    return `
+<div role="dialog" tabindex="-1" data-cds="Dialog" class="dialog dialog-grid" aria-labelledby="ttl">
+  <div class="contents">
+    <nav aria-label="Settings" class="navcol grid-nav">
+      <h2 id="ttl" class="sr-only">Settings</h2>
+      <div class="contents">
+        <div class="shrink-0 px-md pt-md"><input type="text" data-settings-search="" role="combobox" placeholder="Search" aria-label="Search settings"></div>
+        <div id="navbox" class="navbox">${navInner}</div>
+      </div>
+    </nav>
+    <div id="toprow" class="grid-top"><div>Settings</div><button type="button" id="close-btn">close</button></div>
+    <div class="contents"><span style="display: none"></span>
+      <div id="pane" class="pane grid-pane">
+        <div class="subhead"></div>
+        <div class="contents">${col}</div>
+      </div>
+    </div>
+  </div>
+</div>`;
+  }
   const paneInner = nested
     ? `<div class="panehead"><button type="button" id="close-btn">close</button></div>
     <div class="subhead"></div>
@@ -1159,7 +1187,7 @@ async function featuresPanel(featuresItem) {
         return !own || n.closest(".cdbx-group") === g;
       }).map(function (n) { return n.textContent; });
     };
-    ok(titlesIn(topGroups[0], true).join("|") === "Sessions in the sidebar|Panel tabs|Files quick open|Diff view modes|Load large sessions in full|Code session instructions|Native dialog with 'Allow always' for starting other sessions|Jira issue tracker",
+    ok(titlesIn(topGroups[0], true).join("|") === "Sessions in the sidebar|System info in the side panel|Temperature unit|Panel tabs|Files quick open|Diff view modes|Load large sessions in full|Code session instructions|Native dialog with 'Allow always' for starting other sessions|Jira issue tracker",
        "Code rows in order, the session dialog before the subgroup: " + titlesIn(topGroups[0], true).join("|"));
     ok(titlesIn(subGroup[0]).join("|") === "Trusted Auto-fix PR authors|Auto-fix notices: ready to merge, comments after merge|Auto-archive delay after a PR merges or closes",
        "Pull requests rows: " + titlesIn(subGroup[0]).join("|"));
@@ -1381,6 +1409,50 @@ async function featuresPanel(featuresItem) {
     const wp3 = document.querySelector(".cdbx-panel");
     ok(!wp3.querySelector(ssSel), "win32 ('Linux only'): Sessions in the sidebar switch hides");
     window.__sidebarSessionsState = undefined;
+  }
+  // System info in the side panel: the switch toggles live; the unit select
+  // starts at Fahrenheit, saves Celsius, rolls back on a failed save, locks
+  // for the .jsonc, and both rows hide on win32 ("Linux only").
+  {
+    const siSel = '.cdbx-switch[aria-label="System info in the side panel"]';
+    const unitSel = 'select[aria-label="Temperature unit"]';
+    let sp = document.querySelector(".cdbx-panel");
+    const si = sp && sp.querySelector(siSel);
+    ok(!!si && si.getAttribute("aria-checked") === "false", "renders the System info switch, off by default");
+    if (si) {
+      si.click();
+      await sleep(40);
+      ok((window.__sysInfoCalls || []).join(",") === "true" && si.getAttribute("aria-checked") === "true", "System info toggles live");
+    }
+    const unit = sp && sp.querySelector(unitSel);
+    ok(!!unit && unit.value === "F" && unit.disabled === false && unit.closest(".cdbx-list") === (si && si.closest(".cdbx-list")),
+       "the Temperature unit select sits in the same card, Fahrenheit by default");
+    if (unit) {
+      unit.value = "C";
+      unit.dispatchEvent(new Event("change"));
+      await sleep(40);
+      ok((window.__sysUnitCalls || []).join(",") === "C" && unit.value === "C" && unit.disabled === false, "choosing Celsius saves it");
+      window.__sysUnitFail = true;
+      unit.value = "F";
+      unit.dispatchEvent(new Event("change"));
+      await sleep(40);
+      ok(unit.value === "C" && unit.disabled === false, "a failed save rolls the select back");
+      window.__sysUnitFail = false;
+    }
+    window.__sysUnitState = { ok: true, unit: "C", lockedByJsonc: true };
+    featuresItem.click();
+    await sleep(150);
+    sp = document.querySelector(".cdbx-panel");
+    const locked = sp.querySelector(unitSel);
+    ok(!!locked && locked.disabled === true && locked.value === "C", "a .jsonc value locks the select");
+    window.__sysUnitState = undefined;
+    window.__sysInfoState = { ok: false, error: "System info in the side panel is Linux only" };
+    featuresItem.click();
+    await sleep(150);
+    sp = document.querySelector(".cdbx-panel");
+    ok(!sp.querySelector(siSel) && !sp.querySelector(unitSel), "win32 ('Linux only'): the switch and the unit select hide");
+    window.__sysInfoState = undefined;
+    window.__sysInfoOn = false;
   }
   // Jira issue tracker: the i beside the token label holds the scope list (hover or focus shows it,
   // a click pins it, Escape or a click outside closes it); Test connection reports one line per feature.
@@ -3021,14 +3093,14 @@ async function modelsPanel(modelsItem) {
     ok(note.length === 1 && !/Remote Control/.test(note[0].textContent), "routing on: the forwarder note does not repeat the Remote Control sentence");
     const LIMITS = [
       "Custom models run in local Code sessions on this computer only - not in Chat, SSH, WSL or Cowork sessions. To run Chat and Cowork on your own models, use third-party inference (Extra -> Deployment); it replaces the claude.ai login for this profile.",
-      "While custom models are on, Remote Control is not available in Code sessions.",
+      "A Code session has either custom models or Remote Control. Turning Remote Control on in a session on a Claude model restarts it without custom models; its background shell commands stop. A session on a custom model cannot turn it on.",
       "Programs started inside a Code session (shell commands, hooks, MCP servers) can reach the local forwarder and use these providers.",
       "Custom models that are not listed as 1M share one context size per session: the smallest one declared."];
     window.__cmLimits = LIMITS;
     const lim = panel.querySelectorAll(".cdbx-models-limits li");
     ok(lim.length === 4 && Array.from(lim).every((li, i) => li.textContent === LIMITS[i]) &&
-       (panel.textContent.match(/Remote Control is not available/g) || []).length === 1,
-       "switch on: the limits note lists the four restrictions, Remote Control said once: " + Array.from(lim).map((x) => x.textContent).join(" | "));
+       (panel.textContent.match(/restarts it without custom models/g) || []).length === 1,
+       "switch on: the limits note lists the four restrictions, the either-or said once: " + Array.from(lim).map((x) => x.textContent).join(" | "));
     const depLink = panel.querySelector(".cdbx-models-limits li .cdbx-link");
     ok(!!depLink && depLink.textContent === "Deployment" && panel.querySelectorAll(".cdbx-models-limits li .cdbx-link").length === 1,
        "the limits note links the word Deployment (and only that) to the Deployment panel");
@@ -3109,6 +3181,22 @@ async function modelsPanel(modelsItem) {
   await sleep(40);
   ok(window.__cmWrites.indexOf("announce-set:false") >= 0, "switching it off writes false: " + JSON.stringify(window.__cmWrites));
   window.__cmWrites = [];
+  {
+    const rc = panel.querySelector("button.cdbx-models-prefer-rc-box.cdbx-switch[role=switch]");
+    ok(!!rc && rc.getAttribute("aria-checked") === "false" && !rc.disabled && !rc.title &&
+       rc.getAttribute("aria-label") === "prefer Remote Control in new sessions", "Prefer Remote Control is a switch, off by default");
+    ok(panel.querySelector("button.cdbx-models-announce-box").closest(".cdbx-row").nextElementSibling === rc.closest(".cdbx-row"), "it sits right after the announce row");
+    ok(/Prefer Remote Control in new sessions/.test(rc.closest(".cdbx-row").textContent) &&
+       rc.closest(".cdbx-row").querySelector(".cdbx-note").textContent === "A Code session has either custom models or Remote Control. With this on and the app's own \"Remote Control on by default\" setting, new sessions on a Claude model start without custom models, so that Remote Control can connect. Sessions you start on a custom model keep custom models." &&
+       /Sessions you start on a custom model keep custom models\./.test(rc.closest(".cdbx-row").textContent), "its title and note are shown");
+    rc.click();
+    ok(rc.disabled, "the switch is disabled while the call runs");
+    await sleep(40);
+    ok(window.__cmWrites.indexOf("prefer-rc-set:true") >= 0, "switching it on writes true: " + JSON.stringify(window.__cmWrites));
+    ok(((document.querySelector(".cdbx-toast") || {}).textContent || "") === "New sessions on a Claude model start without custom models, for Remote Control",
+       "the toast says what the switch guarantees: " + ((document.querySelector(".cdbx-toast") || {}).textContent || ""));
+    window.__cmWrites = [];
+  }
   ok(/handed to each session as it opens/.test(panel.querySelector(".cdbx-models-files").textContent),
      "the footer says the sub-agent settings apply to sessions opened afterwards");
   ok(cards[1].classList.contains("cdbx-models-locked") && /set in claude-desktop-extra\.jsonc/.test(cards[1].querySelector(".cdbx-id").textContent),
@@ -4361,6 +4449,8 @@ async function assertPanelMounts(item) {
   ok(document.getElementById("pane").style.display !== "none",
      "the content pane itself stays visible, so the close button survives");
   ok(!!document.getElementById("close-btn").offsetParent, "the close button is still rendered");
+  const top = document.getElementById("toprow");
+  if (top) ok(top.style.display !== "none", "the dialog's header row is not taken over");
   ok(panel.parentElement === body.parentElement,
      "our panel is a sibling of the pane's scrolling body");
   ok(document.getElementById("pane").contains(panel),
@@ -4371,9 +4461,10 @@ async function assertPanelMounts(item) {
 }
 
 async function run() {
-  // "<kind>-nested" is the same scenario on the nested pane shape (see dialog()).
-  const nested = /-nested$/.test(window.__fixture);
-  const kind = window.__fixture.replace(/-nested$/, "");
+  // "<kind>-nested" / "<kind>-grid" is the same scenario on the nested or grid
+  // pane shape (see dialog()).
+  const nested = /-(nested|grid|deepgrid)$/.test(window.__fixture);
+  const kind = window.__fixture.replace(/-(nested|grid|deepgrid)$/, "");
   const real = kind.indexOf("real") === 0;
   const items = ourItems();
   const box = navbox();
@@ -4387,7 +4478,7 @@ async function run() {
     window.__cmConfig = { ok: true, enabled: true, configured: true, lockedByJsonc: false, source: "default",
       surfaces: ["ccd", "code"], models: 1, webSearch: "", webSearchLocked: false,
       smallFastModel: "", smallFastModelLocked: false, searchConflict: "", subagentModel: "", subagentModelLocked: false,
-      announce: true, announceLocked: false, announceText: "", anthropicModels: [],
+      announce: true, announceLocked: false, announceText: "", preferRemoteControl: true, preferRemoteControlLocked: true, anthropicModels: [],
       presets: [
         { id: "deepseek", label: "DeepSeek", baseUrl: "https://api.deepseek.com/anthropic", keyHint: "sk-..." },
         { id: "opencode-go", label: "OpenCode Go", baseUrl: "https://opencode.ai/inference/go/anthropic",
@@ -4405,6 +4496,9 @@ async function run() {
       const winCard = winPanel && winPanel.querySelector(".cdbx-models-card");
       ok(!!winCard && /session header x-opencode-session/.test(winCard.querySelector(".cdbx-state").textContent),
          "Windows: Models panel renders provider cards and session header state");
+      const rcWin = winPanel && winPanel.querySelector("button.cdbx-models-prefer-rc-box[role=switch]");
+      ok(!!rcWin && rcWin.getAttribute("aria-checked") === "true" && rcWin.disabled && /claude-desktop-extra\.jsonc/.test(rcWin.title),
+         "Windows: a locked, on Prefer Remote Control switch is disabled and says where it is set");
       const addBtn = winPanel && winPanel.querySelector(".cdbx-models-add-provider");
       if (addBtn) {
         addBtn.click();
@@ -4795,6 +4889,10 @@ function html(fixture, name) {
   .panehead { display: flex; flex: 0 0 auto; height: 44px; align-items: center; padding: 0 12px; }
   .subhead { flex: 0 0 auto; height: 12px; }
   .contents { display: contents; }
+  .dialog-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .grid-nav { grid-row-start: 2; min-height: 0; }
+  .grid-top { grid-column: 1 / -1; grid-row-start: 1; display: flex; height: 48px; align-items: center; justify-content: space-between; padding: 0 12px; }
+  .grid-pane { min-height: 0; }
   .wrapcol { position: relative; display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
   .panebody { position: relative; min-height: 0; flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; padding: 8px 24px 20px; }
   .orglink { display: flex; height: 32px; align-items: center; gap: 8px; border-radius: 6px; padding: 0 8px; color: #555; }
@@ -5037,6 +5135,10 @@ window.cdbExtra = {
   githubAlertIconsSet: function (on) { window.__ghIconsCalls = (window.__ghIconsCalls || []).concat([on]); window.__ghIconsOn = on; return Promise.resolve({ ok: true, enabled: on }); },
   sidebarSessionsRead: function () { return Promise.resolve(window.__sidebarSessionsState || { ok: true, enabled: !!window.__sidebarSessionsOn, lockedByJsonc: null }); },
   sidebarSessionsSet: function (on) { window.__sidebarSessionsCalls = (window.__sidebarSessionsCalls || []).concat([on]); window.__sidebarSessionsOn = on; return Promise.resolve({ ok: true, enabled: on }); },
+  systemInfoRead: function () { return Promise.resolve(window.__sysInfoState || { ok: true, enabled: !!window.__sysInfoOn, lockedByJsonc: null }); },
+  systemInfoSet: function (on) { window.__sysInfoCalls = (window.__sysInfoCalls || []).concat([on]); window.__sysInfoOn = on; return Promise.resolve({ ok: true, enabled: on }); },
+  systemInfoUnitRead: function () { return Promise.resolve(window.__sysUnitState || { ok: true, unit: window.__sysUnit || "F", lockedByJsonc: null }); },
+  systemInfoUnitSet: function (u) { window.__sysUnitCalls = (window.__sysUnitCalls || []).concat([u]); if (window.__sysUnitFail) return Promise.resolve({ ok: false, error: "disk full" }); window.__sysUnit = u; return Promise.resolve({ ok: true, unit: u }); },
   themesList: stub({ ok: true, entries: window.__themes, active: "mario",
     configPath: "/home/u/.config/Claude/claude-desktop-extra.jsonc",
     savePath: "/home/u/.config/Claude/claude-desktop-extra.json" }),
@@ -5092,6 +5194,7 @@ window.cdbExtra = {
   customModelsProviderDelete: function (id) { window.__cmWrites = (window.__cmWrites || []).concat(["provider-delete:" + id]); return Promise.resolve(window.__cmConfig); },
   customModelsModelSet: function (pid, m) { window.__cmModelPayloads = (window.__cmModelPayloads || []).concat([[pid, JSON.parse(JSON.stringify(m))]]); window.__cmWrites = (window.__cmWrites || []).concat(["model-set:" + pid + ":" + m.id + ":" + m.name + ":" + m.thinking + ":" + m.vision + ":" + m.effortDefault + ":" + m.webSearch + (m.context ? ":" + m.context : "")]); if ("agent" in m) window.__cmWrites.push("model-agent:" + pid + ":" + m.id + ":" + m.agent + ":" + m.agentName + ":" + m.agentDescription + ":" + m.agentPrompt); return Promise.resolve(window.__cmConfig); },
   customModelsSubagentSet: function (v) { window.__cmWrites = (window.__cmWrites || []).concat(["subagent-set:" + v]); return Promise.resolve(window.__cmConfig); },
+  customModelsPreferRemoteControlSet: function (v) { window.__cmRcPayloads = (window.__cmRcPayloads || []).concat([v]); window.__cmWrites = (window.__cmWrites || []).concat(["prefer-rc-set:" + v]); return Promise.resolve(window.__cmConfig); },
   customModelsAnnounceSet: function (v) { window.__cmWrites = (window.__cmWrites || []).concat(["announce-set:" + v]); return Promise.resolve(window.__cmConfig); },
   customModelsModelDelete: function (pid, mid) { window.__cmWrites = (window.__cmWrites || []).concat(["model-delete:" + pid + ":" + mid]); return Promise.resolve(window.__cmConfig); },
   customModelsTest: function (id) { window.__cmWrites = (window.__cmWrites || []).concat(["test:" + id]); return Promise.resolve(window.__cmTestReply || { ok: true, status: 200, model: "deepseek-flash" }); },
@@ -5321,7 +5424,7 @@ ${DRIVER}
   try { await run(); } catch (e) { results.push("FAIL driver threw: " + (e && e.stack || e)); }
   var pre = document.getElementById("cdb-results");
   pre.textContent = "CDB-BEGIN\\n" + results.join("\\n") + "\\nCDB-END\\nCDB-PAYLOADS " +
-    JSON.stringify({ providers: window.__cmProviderPayloads || [], models: window.__cmModelPayloads || [] });
+    JSON.stringify({ providers: window.__cmProviderPayloads || [], models: window.__cmModelPayloads || [], preferRc: window.__cmRcPayloads || [] });
   document.title = "done";
 })();
 </script>
@@ -5342,6 +5445,8 @@ const scenarios = [
   ["real-ambiguous", FIXTURE_REAL(false, true)],
   ["real-nested", FIXTURE_REAL(true, false, true)],
   ["real-classonly-nested", FIXTURE_REAL(false, false, true)],
+  ["real-grid", FIXTURE_REAL(true, false, "grid")],
+  ["real-deepgrid", FIXTURE_REAL(true, false, "deepgrid")],
   ["es-testid", FIXTURE_ES(true)],
   ["es-labels", FIXTURE_ES(false)],
   ["no-headers", FIXTURE_NO_HEADERS],
@@ -5467,6 +5572,17 @@ for (const [name, fixture] of scenarios) {
       check(!!sm && sm.context === "both" && sm.agent && sm.agent.name === dm[1].agentName.toLowerCase(),
         "a model's context and sub-agent fields reach main through the bridge: " + JSON.stringify(sm));
     } else check(false, "the page built a deepseek provider and a \"both\" model payload");
+    // Issue #379: the "Prefer Remote Control in new sessions" switch, with the
+    // value the page itself sent, through the bridge into cdb-cm:prefer-rc-set.
+    const rc = (realPayloads.preferRc || []).filter((v) => v === true).pop();
+    check(rc === true, "the page sent true for Prefer Remote Control in new sessions: " + JSON.stringify(realPayloads.preferRc));
+    if (rc === true) {
+      const r = await bridge.customModelsPreferRemoteControlSet(rc);
+      check(stored().preferRemoteControl === true && r && r.preferRemoteControl === true && r.preferRemoteControlLocked === false,
+        "prefer-rc-set through the bridge stores preferRemoteControl: true and answers it: " + JSON.stringify(r && { preferRemoteControl: r.preferRemoteControl, locked: r.preferRemoteControlLocked, error: r.error }));
+      const off = await bridge.customModelsPreferRemoteControlSet(false);
+      check(!("preferRemoteControl" in stored()) && off && off.preferRemoteControl === false, "and false drops the key again");
+    }
     rmSync(profile, { recursive: true, force: true });
   }
   let n = 0;

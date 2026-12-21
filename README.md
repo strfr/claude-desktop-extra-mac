@@ -99,7 +99,7 @@ sudo apt install claude-desktop-extra
 
 It replaces Anthropic's own `claude-desktop` package if installed (same files). The local Cowork VM tools come in as `Recommends`; the remaining step is Settings -> Extra -> Cowork (Linux) -> Enable KVM access, or the `kvm` group ([Cowork setup](docs/cowork.md)).
 
-Without the repo: `wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/claude-desktop-extra_19.9903.1-4_amd64.deb && sudo dpkg -i claude-desktop-extra_*_amd64.deb`
+Without the repo: `wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/claude-desktop-extra_19.39161.7-1_amd64.deb && sudo dpkg -i claude-desktop-extra_*_amd64.deb`
 </details>
 
 <a name="fedora--rhel-dnf-repository"></a>
@@ -114,7 +114,7 @@ sudo dnf install claude-desktop-extra
 
 The local Cowork VM tools come in as weak deps; the remaining step is Settings -> Extra -> Cowork (Linux) -> Enable KVM access, or the `kvm` group ([Cowork setup](docs/cowork.md)).
 
-Without the repo: `wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/claude-desktop-extra-19.9903.1-4.x86_64.rpm && sudo dnf install ./claude-desktop-extra-*.x86_64.rpm`
+Without the repo: `wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/claude-desktop-extra-19.39161.7-1.x86_64.rpm && sudo dnf install ./claude-desktop-extra-*.x86_64.rpm`
 </details>
 
 <a name="nixos--nix"></a>
@@ -137,7 +137,7 @@ A background display for Claude: `programs.claude-desktop-extra.backgroundDispla
 Works on standard and immutable distros (Bazzite, Silverblue/Kinoite, SteamOS, Universal Blue). The `claude://` handler for sign-in registers itself on first launch.
 
 ```bash
-wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/Claude_Desktop-19.9903.1-4-x86_64.AppImage
+wget https://github.com/patrickjaja/claude-desktop-extra/releases/latest/download/Claude_Desktop-19.39161.7-1-x86_64.AppImage
 chmod +x Claude_Desktop-*-x86_64.AppImage && ./Claude_Desktop-*-x86_64.AppImage
 ```
 
@@ -307,7 +307,7 @@ Run on Bedrock, Vertex AI, Azure AI Foundry or any Anthropic-compatible gateway,
 
 ## Custom Models
 
-Use models from other providers (DeepSeek, Kimi, GLM, MiniMax, Qwen, OpenRouter, a gateway, Anthropic's API on your API credit, or a local model server such as Ollama) in the Code tab's model picker, next to Anthropic's. Sessions on them use your own key (a local server needs none); everything else stays on your subscription. Off by default: add a provider in Settings → Extra → Models and turn it on. Local Code sessions only: Chat and Cowork stay on Claude's models (to run those on your own models, see [Third-Party / Enterprise Inference](#third-party--enterprise-inference)). While it is on, Remote Control is not available in Code sessions. Details: [docs/custom-models.md](docs/custom-models.md); local models: [docs/cookbook/ollama.md](docs/cookbook/ollama.md).
+Use models from other providers (DeepSeek, Kimi, GLM, MiniMax, Qwen, OpenRouter, a gateway, Anthropic's API on your API credit, or a local model server such as Ollama) in the Code tab's model picker, next to Anthropic's. Sessions on them use your own key (a local server needs none); everything else stays on your subscription. Off by default: add a provider in Settings → Extra → Models and turn it on. Local Code sessions only: Chat and Cowork stay on Claude's models (to run those on your own models, see [Third-Party / Enterprise Inference](#third-party--enterprise-inference)). A Code session has either custom models or Remote Control: turning Remote Control on in a session on a Claude model restarts it without custom models. Details: [docs/custom-models.md](docs/custom-models.md); local models: [docs/cookbook/ollama.md](docs/cookbook/ollama.md).
 
 ## Feature Flag Overrides (advanced)
 
@@ -315,7 +315,7 @@ Override Anthropic's server-side feature flags in `~/.config/Claude/claude-deskt
 
 ## Patches
 
-We patch the official `app.asar` at repackage time: [`patches/community/`](docs/patches.md#community-features) (30 patches, opt-in features), [`patches/core/`](docs/patches.md#core-infrastructure) (12, infrastructure) and [`patches/linux/`](docs/patches.md#linux-compatibility) (38, Linux fixes). A patch that stops matching fails the build, and a patch is removed once upstream ships the behavior. Catalog: [docs/patches.md](docs/patches.md).
+We patch the official `app.asar` at repackage time: [`patches/community/`](docs/patches.md#community-features) (31 patches, opt-in features), [`patches/core/`](docs/patches.md#core-infrastructure) (12, infrastructure) and [`patches/linux/`](docs/patches.md#linux-compatibility) (37, Linux fixes). A patch that stops matching fails the build, and a patch is removed once upstream ships the behavior. Catalog: [docs/patches.md](docs/patches.md).
 
 ## Command-line flags
 
@@ -346,6 +346,7 @@ To add a feature, write one patch following [Adding your own feature](docs/patch
 
 - [claude-desktop-extra for Windows](https://github.com/stratosjl/claude-desktop-extra/releases/latest) - portable Windows 11 build with profiles, themes, custom models and Settings → Extra. Download the `.zip`, unzip and run `Install.cmd`. Thanks to maintainer [@stratosjl](https://github.com/stratosjl) for supporting it.
 - [claude-web-theme](https://github.com/mollymillions2035/claude-web-theme) - a Chrome extension that themes claude.ai in the browser. It imports Claude Desktop Extra theme files (`.jsonc`), including animated backdrops embedded as SVG. A Chrome Web Store release is planned; until then, build it and load it unpacked. Thanks to [@mollymillions2035](https://github.com/mollymillions2035) for building it.
+- [chatgpt-desktop-extra](https://github.com/BrentJMaxwell/chatgpt-desktop-extra) - the same idea for OpenAI's ChatGPT/Codex desktop on Arch Linux: animated themes, colour palettes and a searchable Codex model picker. Thanks to [@BrentJMaxwell](https://github.com/BrentJMaxwell) for building it.
 - [tweakcc](https://github.com/Piebald-AI/tweakcc) - a CLI tool for customizing Claude Code (system prompts, themes, UI). Same patching-JS-to-make-it-yours energy. Thanks to the Piebald team.
 - [agent-skills](https://github.com/addyosmani/agent-skills) - production-grade engineering skills for AI coding agents; the maintainer uses them to spec, plan and build changes here.
 

@@ -124,6 +124,11 @@ ok(calls[1][1] === "Answer in Portuguese." && calls[2][1] === null && calls[3][1
   ok(calls.map((c) => c[0]).join(" ") === "cdb-cm:subagent-set cdb-cm:announce-set cdb-cm:model-set", "the sub-agent methods hit their fixed channels");
   ok(calls[0][1] === "" && calls[1][1] === false, "subagent-set stringifies, announce-set is true only for true");
   const m = calls[2][2];
+  calls.length = 0;
+  api.customModelsPreferRemoteControlSet(true); api.customModelsPreferRemoteControlSet("yes"); api.customModelsPreferRemoteControlSet(undefined);
+  ok(calls.length === 3 && calls.every((c) => c[0] === "cdb-cm:prefer-rc-set") &&
+     calls[0][1] === true && calls[1][1] === false && calls[2][1] === false,
+     "prefer-rc-set hits cdb-cm:prefer-rc-set and forwards true only for true");
   ok(m.agent === false && m.agentName === "12" && m.agentDescription === "" && m.agentPrompt === "p" && !("extra" in m),
      "model-set forwards the sub-agent fields as strings and a boolean, nothing else");
 }
@@ -163,6 +168,14 @@ api.sidebarSessionsRead(); api.sidebarSessionsSet("yes"); api.sidebarSessionsSet
 api.sidebarSessionsPinnedRead(); api.sidebarSessionsPinnedSet("yes"); api.sidebarSessionsPinnedSet(true);
 ok(JSON.stringify(calls) === '[["cdb-sidebar-sessions:read"],["cdb-sidebar-sessions:set",false],["cdb-sidebar-sessions:set",true],["cdb-sidebar-sessions:pinned-read"],["cdb-sidebar-sessions:pinned-set",false],["cdb-sidebar-sessions:pinned-set",true]]',
    "Sessions sidebar row uses fixed channels and boolean arguments");
+calls.length = 0;
+api.systemInfoRead(); api.systemInfoSet("yes"); api.systemInfoSet(true);
+api.systemInfoUnitRead(); api.systemInfoUnitSet("K"); api.systemInfoUnitSet("C");
+api.systemInfoSample({ path: "/" }); api.systemInfoSample("x".repeat(5000));
+ok(JSON.stringify(calls) === JSON.stringify([["cdb-system-info:read"], ["cdb-system-info:set", false], ["cdb-system-info:set", true],
+  ["cdb-system-info:unit-read"], ["cdb-system-info:unit-set", "F"], ["cdb-system-info:unit-set", "C"],
+  ["cdb-system-info:sample", ""], ["cdb-system-info:sample", "x".repeat(4097)]]),
+   "System info uses fixed channels; unit is F or C; the folder is a string cut past the main side's limit");
 calls.length = 0;
 api.githubAlertIconsRead(); api.githubAlertIconsSet("yes"); api.githubAlertIconsSet(true);
 ok(JSON.stringify(calls) === '[["cdb-alert-icons:read"],["cdb-alert-icons:set",false],["cdb-alert-icons:set",true]]',
